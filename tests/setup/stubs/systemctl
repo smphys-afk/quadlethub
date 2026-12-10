@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Like real systemctl: one unit that is not loaded makes the whole "stop" call fail, stopping nothing.
+if [ "${1:-} ${2:-}" = "--user stop" ] && [ -n "${STUB_MISSING_UNIT:-}" ] && [[ " $* " == *" $STUB_MISSING_UNIT "* ]]; then
+  echo "systemctl-failed $*" >> "$STUB_LOG"; exit 5
+fi
 echo "systemctl $*" >> "$STUB_LOG"
 case "$*" in
   "--user show-environment") [ -z "${STUB_NO_USER_SYSTEMD:-}" ] ;;

@@ -9,7 +9,7 @@ fails=0; passed=0
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
   unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
-  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY
+  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
@@ -150,6 +150,10 @@ test_traefik_own_404_not_healthy() { new_case '"traefik":true,"subdomain":"hi","
   ok traefik404 '[ "$rc" = 4 ]'
   new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_HTTP_CODE=404 STUB_HTTP_BODY='{"error":"not found"}'; rc=$(run)
   ok app404 '[ "$rc" = 0 ]'; }
+
+# A pod app's service name is the pod's host name, not a unit: stopping must still stop everything else.
+test_uninstall_with_missing_unit() { new_case; run >/dev/null; : > "$STUB_LOG"; export STUB_MISSING_UNIT=hello.service; rc=$(run --uninstall --purge)
+  ok missingunit '[ "$rc" = 0 ] && grep -q "^systemctl --user stop.*hello-network.service" "$STUB_LOG"'; }
 
 test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
   new_case; printf 'pw\npw\n' | keepassxc-cli db-create -p "$T/db.kdbx" >/dev/null 2>&1

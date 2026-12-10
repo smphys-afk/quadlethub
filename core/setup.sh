@@ -89,7 +89,9 @@ if [ "$uninstall" = 1 ]; then
       *.network|*.volume|*.pod) units+=("$base-${f##*.}.service") ;;
     esac
   done
-  systemctl --user stop "${units[@]}" 2>/dev/null || true
+  # One by one: a single unit that is not loaded (a pod app's service name is the pod's host name, not
+  # a unit) makes one combined "systemctl stop" fail and stop nothing at all.
+  for u in "${units[@]}"; do systemctl --user stop "$u" 2>/dev/null || true; done
   for f in "$units_dir"/*.volume "$units_dir"/*.network; do
     [ -f "$f" ] || continue
     base=$(basename "$f"); base=${base%.*}
