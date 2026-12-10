@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# QuadletHub redirect.sh: clean addresses (no :8443) and DNS on port 53, without root containers.
+# One time, as root. The kernel redirects connections arriving on 80/443 (and with --dns, 53) to the
+# high ports your rootless Traefik (and AdGuard Home) already use. No sysctl change: other users still
+# cannot open low ports. Client IPs are kept. Ports are read from the units you installed.
+#
+#   sudo bash redirect.sh                     # every interface
+#   sudo bash redirect.sh --iface eth0        # only traffic arriving on eth0 (a LAN interface)
+#   sudo bash redirect.sh --dns               # also 53 -> AdGuard Home's DNS port
+#   sudo bash redirect.sh --user NAME         # whose QuadletHub install (default: the one running sudo)
+#   sudo bash redirect.sh --remove            # undo
+#
+# Only traffic arriving from other machines is redirected, not this machine's own: on the server
+# itself, keep using the :8443 address (and AdGuard's own port).
+set -euo pipefail
+
+etc=${QH_ETC:-/etc}
+sysnet=${QH_SYSNET:-/sys/class/net}
+unit="$etc/systemd/system/quadlethub-redirect.service"
+conf="$etc/quadlethub/redirect.nft"
+die() { echo "redirect.sh: $1" >&2; exit "${2:-2}"; }
+
+[ "${QH_FAKE_UID:-$(id -u)}" = 0 ] || die "this changes the firewall: run it with sudo" 1
+iface="" dns=0 remove=0 user=${SUDO_USER:-}
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --iface) iface="${2:?--iface needs a name}"; shift 2 ;;
+    --dns) dns=1; shift ;;
+    --user) user="${2:?--user needs a name}"; shift 2 ;;
+    --remove) remove=1; shift ;;
+    *) die "unknown option $1 (see the top of this file)" ;;
+  esac
+done
+
+if [ "$remove" = 1 ]; then
+  systemctl disable --now quadlethub-redirect.service 2>/dev/null || true
+  rm -f "$unit" "$conf"
+  systemctl daemon-reload
+  echo "Removed: the redirect is gone."
+  exit 0
+fi
+
+home=${QH_HOME:-}
+if [ -z "$home" ]; then
+  [ -n "$user" ] || die "run it with sudo from your own user, or pass --user NAME"
+  home=$(getent passwd "$user" | cut -d: -f6)
+  [ -n "$home" ] || die "no user called $user"
+fi
+units="$home/.config/containers/systemd"
+host_port() {   # host_port FILE CONTAINER_PORT -> the host port published for it
+  sed -n "s/^PublishPort=\(.*:\)\{0,1\}\([0-9]\{1,5\}\):$2\(\/tcp\)\{0,1\}$/\2/p" "$1" | head -1
+}
+t="$units/traefik/traefik.container" http="" https=""
+if [ -f "$t" ]; then
+  http=$(host_port "$t" 8000) https=$(host_port "$t" 8443)
+  [ -n "$http" ] && [ -n "$https" ] || die "could not read Traefik's ports from $t"
+elif [ "$dns" = 0 ]; then
+  die "no Traefik in $units: install the Traefik entry first (or use --dns for AdGuard Home only)"
+fi
+dnsport=""
+if [ "$dns" = 1 ]; then
+  a="$units/adguard-home/adguard-home.container"
+  [ -f "$a" ] || die "--dns: AdGuard Home is not installed in $units"
+  dnsport=$(sed -n 's/^PublishPort=\(.*:\)\{0,1\}\([0-9]\{1,5\}\):1053\/udp$/\2/p' "$a" | head -1)
+  [ -n "$dnsport" ] || die "--dns: could not read AdGuard Home's DNS port from $a"
+fi
+command -v nft >/dev/null || die "nft not found: install the 'nftables' package"
+match=""
+if [ -n "$iface" ]; then
+  [ -d "$sysnet/$iface" ] || die "no interface called $iface (see: ls /sys/class/net)"
+  match="iifname \"$iface\" "
+fi
+
+tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+{
+  echo "# Written by QuadletHub redirect.sh: 80/443 (and 53) -> the rootless containers' high ports."
+  for fam in ip ip6; do
+    echo "table $fam quadlethub"
+    echo "delete table $fam quadlethub"
+    echo "table $fam quadlethub {"
+    echo "    chain prerouting {"
+    echo "        type nat hook prerouting priority dstnat; policy accept;"
+    if [ -n "$https" ]; then
+      echo "        ${match}fib daddr type local tcp dport 80 redirect to :$http"
+      echo "        ${match}fib daddr type local tcp dport 443 redirect to :$https"
+    fi
+    [ -z "$dnsport" ] || echo "        ${match}fib daddr type local meta l4proto { tcp, udp } th dport 53 redirect to :$dnsport"
+    echo "    }"
+    echo "}"
+  done
+} > "$tmp"
+nft -c -f "$tmp" || die "the generated rules failed nft's check; nothing was installed"
+
+install -d -m 0755 "$etc/quadlethub"
+install -m 0644 "$tmp" "$conf"
+cat > "$unit" <<'UNIT'
+[Unit]
+Description=QuadletHub: redirect 80/443 (and 53) to the rootless containers' high ports
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/quadlethub/redirect.nft
+ExecStop=/usr/sbin/nft delete table ip quadlethub
+ExecStop=/usr/sbin/nft delete table ip6 quadlethub
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable quadlethub-redirect.service >/dev/null
+systemctl restart quadlethub-redirect.service
+web=${https:+"80 -> $http, 443 -> $https"}
+echo "Installed: ${web}${web:+${dnsport:+, }}${dnsport:+53 -> $dnsport}${iface:+ (on $iface only)}."
+echo "Your firewall sees the high ports after the redirect, so allow those (if it blocks them):"
+ufw="" fwd=""
+[ -z "$https" ] || { ufw="sudo ufw allow $http,$https/tcp"; fwd="--add-port=$http/tcp --add-port=$https/tcp"; }
+[ -z "$dnsport" ] || { ufw="${ufw:+$ufw && }sudo ufw allow $dnsport"; fwd="${fwd:+$fwd }--add-port=$dnsport/tcp --add-port=$dnsport/udp"; }
+echo "  ufw:       $ufw"
+echo "  firewalld: sudo firewall-cmd --permanent $fwd && sudo firewall-cmd --reload"
+echo "Check: sudo nft list table ip quadlethub. Undo: sudo bash redirect.sh --remove"

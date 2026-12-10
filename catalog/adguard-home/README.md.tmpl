@@ -18,20 +18,17 @@ Try it first from one computer:
 
     dig @<this machine> -p 1053 example.com
 
-Devices and routers can only use DNS on port **53**. Pick one of these (each needs sudo once; setup.sh
-does not run them):
+Devices and routers can only use DNS on port **53**. QuadletHub's `redirect.sh` makes the kernel send
+port 53 (UDP and TCP) to 1053, so AdGuard Home stays rootless and no other user gains low ports. Once,
+from your own user (read it first; the guide's "Clean addresses" section explains it):
 
-- **Redirect 53 to 1053** with the firewall (Fedora, RHEL: firewalld):
+    curl -fsSLO https://smphys-afk.github.io/quadlethub/redirect.sh
+    less redirect.sh
+    sudo bash redirect.sh --dns
 
-      sudo firewall-cmd --permanent --add-forward-port=port=53:proto=udp:toport=1053
-      sudo firewall-cmd --permanent --add-forward-port=port=53:proto=tcp:toport=1053
-      sudo firewall-cmd --reload
-
-- **Or let users open low ports** and publish 53 directly: `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53`
-  (make it permanent in `/etc/sysctl.d/`), then change both `PublishPort=1053:1053/...` lines in
-  `~/.config/containers/systemd/adguard-home/adguard-home.container` to `53:1053/...` and run
-  `systemctl --user daemon-reload && systemctl --user restart adguard-home`. Port 53 must be free:
-  on Ubuntu, `systemd-resolved` holds it (set `DNSStubListener=no`).
+If you use Traefik too, the same run also gives your apps clean addresses. If your firewall blocks
+incoming ports, allow 1053 (UDP and TCP); the script prints the line. Only queries from **other
+machines** are redirected: on this machine itself, keep using port 1053.
 
 Then set this machine's address as the DNS server in your router's DHCP settings (every device gets it),
 or on each device. Give this machine a fixed LAN address first.

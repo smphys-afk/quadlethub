@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Fake nft: logs the call; "-c -f FILE" is the syntax check (fails when STUB_NFT_CHECK_FAIL=1).
+echo "nft $*" >> "$STUB_LOG"
+if [ "${1:-}" = -c ] && [ "${STUB_NFT_CHECK_FAIL:-0}" = 1 ]; then echo "Error: syntax error" >&2; exit 1; fi
+exit 0

@@ -75,8 +75,8 @@ systemctl --user restart jellyfin
 
 A normal user cannot open ports below 1024. That is why QuadletHub apps use ports like 8096 and why
 Traefik listens on 8000 and 8443 instead of 80 and 443. The
-[Traefik chapter](/quadlethub/docs/traefik-duckdns#using-the-real-ports-80-and-443) shows how to allow
-the real ports if you want them.
+[Traefik chapter](/quadlethub/docs/traefik-duckdns#clean-addresses-no-8443) shows how to get clean
+addresses (no port) with a one-time redirect, if you want them.
 
 ## File ownership
 

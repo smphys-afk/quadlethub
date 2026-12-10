@@ -6,7 +6,8 @@ description: Give every app an https address with a free DuckDNS name and one wi
 
 Without Traefik, you open each app by its port: `http://192.168.1.20:8096`. With Traefik, every app
 gets its own HTTPS address, such as `https://jellyfin.myhome.duckdns.org:8443`, with a real
-certificate, and the apps no longer publish ports of their own.
+certificate, and the apps no longer publish ports of their own. Want it without the `:8443`? See
+[Clean addresses](#clean-addresses-no-8443).
 
 Traefik is optional. Some apps (Vaultwarden, Pocket ID) need HTTPS and can only be installed with it.
 
@@ -31,7 +32,7 @@ unzip traefik.zip && cd traefik && ./setup.sh
 ```
 
 Traefik listens on **8443** (HTTPS) and **8000** (HTTP, which redirects to HTTPS): a normal user
-cannot use 443 and 80 (see [below](#using-the-real-ports-80-and-443)). The first certificate can take
+cannot use 443 and 80 (see [Clean addresses](#clean-addresses-no-8443)). The first certificate can take
 a minute or two.
 
 ## 3. Install apps with Traefik
@@ -65,15 +66,36 @@ firmware version:
 - **AdGuard Home or Pi-hole as your DNS:** add a DNS rewrite (local DNS record)
   `*.myhome.duckdns.org` → your machine's address. This works whatever the router does.
 
-## Using the real ports 80 and 443
+## Clean addresses (no :8443)
 
-If you want addresses without `:8443`, allow normal users to open ports from 80 upward. This changes
-a system setting for every user on the machine, so it is your choice; QuadletHub never does it:
+A normal user cannot open ports below 1024, which is why Traefik answers on 8443. To get
+`https://jellyfin.myhome.duckdns.org` without the port, let the kernel redirect: connections that arrive on
+443 go to 8443, and 80 to 8000. Traefik stays rootless on its high ports, no other user gains the right to
+open low ports, and apps still see the visitor's real address. It is one `sudo` step, done once; QuadletHub
+never does it for you.
 
-```bash
-echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/90-unprivileged-ports.conf
-sudo sysctl --system
-```
+1. After installing the Traefik entry, download and read [redirect.sh](/quadlethub/redirect.sh), then run it
+   from your own user (it reads Traefik's ports from what you installed):
 
-Then download the Traefik entry again with HTTPS port `443` and HTTP port `80`, run its
-`./setup.sh`, and download each app again with **Traefik HTTPS port** `443`.
+   ```bash
+   curl -fsSLO https://smphys-afk.github.io/quadlethub/redirect.sh
+   less redirect.sh
+   sudo bash redirect.sh                  # or: --iface eth0 to redirect only what arrives on your LAN interface
+   ```
+
+   It checks the rules before installing anything, keeps them in their own firewall table
+   (`quadlethub`) and a small service that loads them at boot. Undo: `sudo bash redirect.sh --remove`.
+2. Your firewall now sees the **high** ports, not 80 and 443. If it blocks incoming ports, allow 8000 and
+   8443 (the script prints the exact `ufw` or `firewalld` line).
+3. Download the Traefik entry again with **Clean addresses** ticked and run its `./setup.sh` (plain-HTTP
+   visits then redirect to `https://…` without a port). On each app's page, tick **Clean addresses** too;
+   the form remembers it.
+
+Check from another machine: `https://<app>.myhome.duckdns.org` opens. Two things to know:
+
+- Only connections arriving from **other machines** are redirected. On the server itself, use the
+  `:8443` address.
+- `sudo nft list table ip quadlethub` shows the rules; `sudo ss -tlpn` should show Traefik on 8000/8443
+  and nothing of QuadletHub's on 80/443.
+
+AdGuard Home's DNS on port 53 works the same way: `sudo bash redirect.sh --dns` (see its README).
