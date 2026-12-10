@@ -330,8 +330,12 @@ healthy() {
   case "$QH_HEALTH" in
     http)
       if [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
-        code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" \
+        body=$(mktemp)
+        code=$(curl -sk -o "$body" -w '%{http_code}' --max-time 5 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" \
           "https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH" || true)
+        # Traefik's own 404 means it has not loaded this app's route yet: not an answer from the app.
+        if [ "$code" = 404 ] && [ "$(cat "$body")" = "404 page not found" ]; then code=000; fi
+        rm -f "$body"
       else
         code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH" || true)
       fi

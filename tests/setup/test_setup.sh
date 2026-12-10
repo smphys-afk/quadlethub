@@ -9,7 +9,7 @@ fails=0; passed=0
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
   unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
-  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES
+  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
@@ -143,6 +143,13 @@ test_ask_secret_dash_id() { new_case
   printf "QH_SECRETS_ASK='hello-x_tok'\nQH_PROMPT_hello_x_tok='Token'\n" >> "$PKG/quadlethub.env"
   export QH_SECRET_hello_x_tok=given; rc=$(run); unset QH_SECRET_hello_x_tok
   ok askdash '[ "$rc" = 0 ] && grep -q "secret create hello-x_tok" "$STUB_LOG" && grep -q "^hello-x_tok=given$" "$STUB_DIR/secrets"'; }
+
+# Behind Traefik, Traefik's own 404 means "no route for this app yet", not "the app answers".
+test_traefik_own_404_not_healthy() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_HTTP_CODE=404
+  export STUB_HTTP_BODY=$'404 page not found\n'; rc=$(run)
+  ok traefik404 '[ "$rc" = 4 ]'
+  new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_HTTP_CODE=404 STUB_HTTP_BODY='{"error":"not found"}'; rc=$(run)
+  ok app404 '[ "$rc" = 0 ]'; }
 
 test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
   new_case; printf 'pw\npw\n' | keepassxc-cli db-create -p "$T/db.kdbx" >/dev/null 2>&1
