@@ -18,3 +18,5 @@ fields: []
 members: []
 files: []
 hidden: false
+# Whoever finishes the setup page first becomes the admin (README step 1).
+next: "make your admin account now, before anyone else can: {{public_url}}/signup/setup"

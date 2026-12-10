@@ -407,3 +407,4 @@ done
 
 url=${QH_URL//__HOST__/${host:-localhost}}
 say "$QH_NAME is running.${url:+ Open $url}"
+if [ -n "${QH_NEXT:-}" ]; then say "Next: $QH_NEXT"; fi

@@ -192,3 +192,10 @@ test("secrets with when: only asked or made when that value is on", async () => 
   assert.doesNotMatch(env(duck, "QH_SECRETS_ASK"), /hello_only_a/);
   assert.match(env(cf, "QH_SECRETS_ASK"), /hello_only_a/);
 });
+
+test("next: a one-line hint, rendered with the form's values, for setup.sh's last line", () => {
+  const app = { ...hello, next: "Make the admin first: {{public_url}}/signup/setup" };
+  const t = buildPackage(app, { ...base, traefik: true, subdomain: "hi", domain: "myhome" }, SETUP);
+  assert.equal(env(t, "QH_NEXT"), "'Make the admin first: https://hi.myhome.duckdns.org:8443/signup/setup'");
+  assert.equal(env(buildPackage(hello, base, SETUP), "QH_NEXT"), "''");
+});

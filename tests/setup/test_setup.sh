@@ -45,6 +45,10 @@ test_traefik_needs_entry() { new_case '"traefik":true,"subdomain":"hi","domain":
 test_traefik_files() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1; rc=$(run); U="$HOME/.config/containers/systemd"
   ok traefikfiles '[ "$rc" = 0 ] && [ -f "$U/traefik.container.d/hello.conf" ] && [ -f "$HOME/.config/quadlethub/traefik/dynamic/hello.yml" ] && grep -q "restart traefik.service" "$STUB_LOG"'
   ok resolve 'grep -q -- "--resolve hi.myhome.duckdns.org:8443:127.0.0.1" "$STUB_LOG"'; }
+test_next_hint() { new_case; sed -i "s|^QH_NEXT=.*|QH_NEXT='Open the setup page first'|" "$PKG/quadlethub.env"; rc=$(run)
+  ok next-hint '[ "$rc" = 0 ] && grep -q "^==> Next: Open the setup page first$" "$T/out"'; }
+test_no_next_hint() { new_case; rc=$(run); ok no-next-hint '[ "$rc" = 0 ] && ! grep -q "Next:" "$T/out"'; }
+
 test_uninstall() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd"; : > "$STUB_LOG"; rc=$(run --uninstall)
   ok uninstall '[ "$rc" = 0 ] && [ ! -e "$U/hello" ] && [ ! -e "$HOME/.config/quadlethub/apps/hello.env" ] && grep -q "stop hello.service" "$STUB_LOG" && grep -q daemon-reload "$STUB_LOG" && ! grep -q "secret rm" "$STUB_LOG" && ! grep -q "volume rm" "$STUB_LOG"'
   run >/dev/null; : > "$STUB_LOG"; rc=$(run --uninstall --purge)

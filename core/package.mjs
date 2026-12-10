@@ -123,6 +123,8 @@ function envFile(app, vars, out = {}) {
     QH_SECRETS_ASK: ask.map(sname).join(" "),
     QH_SECRETS_OPTIONAL: ask.filter((s) => s.optional).map(sname).join(" "),
     QH_MIN_RAM_MB: app.min_ram_mb ?? 0,
+    // One-line hint setup.sh prints last (e.g. where the first admin is made).
+    QH_NEXT: app.next ? render(app.next, vars) : "",
     // For Homepage's QuadletHub group: it joins the app's network and checks the app there directly.
     QH_DESCRIPTION: app.description ?? "",
     QH_MONITOR: app.port ? `http://${app.service}:${app.port.container}${app.port.path ?? "/"}` : "",

@@ -59,6 +59,7 @@ const cases = [
   ["host cgroup namespace", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--cgroupns=host"), /host's cgroupns/],
   ["joining a namespace by path", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nNetwork=ns:/proc/1/ns/net"), /host's network/],
   ["host network in a .pod file", async (dir) => { await writeFile(join(dir, "hello", "hello.pod"), "[Pod]\nNetwork=host\n"); }, /hello.pod: .*host's network/],
+  ["next with an unknown variable", edit("app.yaml", "hidden: true", "hidden: true\nnext: \"open {{nope}}\""), /next: unknown variable 'nope'/],
   ["timer not named qh-<id>-", async (dir) => { await writeFile(join(dir, "hello", "backup.timer"), "[Timer]\nOnCalendar=daily\n"); }, /must be named qh-hello-/],
   ["unpinned Image= in a script", async (dir) => { await writeFile(join(dir, "hello", "job.sh.tmpl"), "Image=docker.io/restic/restic:0.20.0\n"); }, /pinned/],
   ["unknown health", edit("app.yaml", "health: http", "health: maybe"), /health 'maybe'/],

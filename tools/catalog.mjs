@@ -7,8 +7,8 @@ import { templateVariables } from "../core/render.mjs";
 export const CATEGORIES = ["Media", "Security", "Productivity", "Network", "Monitoring", "Development", "Downloads", "Infrastructure"];
 export const ARCHES = ["amd64", "arm64"];
 const KEYS = ["id", "name", "description", "category", "upstream", "arch", "service", "port", "extra_ports", "mem",
-  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden", "backup"];
-const OPTIONAL_KEYS = ["backup"];
+  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden", "backup", "next"];
+const OPTIONAL_KEYS = ["backup", "next"];
 const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "clean_urls", "public_url", "public_host", "base_domain", "cloudflare", "duckdns", "dns_provider"];
 const IMAGE = /^Image=[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)*:[^\s@]+@sha256:[0-9a-f]{64}$/;
 
@@ -131,8 +131,10 @@ export function validateApp(app, all) {
   }
 
   errors.push(...backupErrors(app));
+  if (app.next !== undefined && (typeof app.next !== "string" || !app.next.trim() || app.next.includes("\n"))) errors.push("next must be one line of text");
   const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id),
     ...(app.members ?? []).filter((m) => m.port).map((m) => `${m.id}_url`)]);
+  for (const v of templateVariables(app.next ?? "")) if (!allowed.has(v)) errors.push(`next: unknown variable '${v}'`);
   for (const [file, text] of Object.entries(app.templates ?? {})) {
     for (const v of templateVariables(text)) if (!allowed.has(v)) errors.push(`${file}: unknown variable '${v}'`);
     // Timers and their jobs are systemd user units; the name keeps them apart from every other app's.
