@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "loginctl $*" >> "$STUB_LOG"
+echo "${STUB_LINGER:-yes}"

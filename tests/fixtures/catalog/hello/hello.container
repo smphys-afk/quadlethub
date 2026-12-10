@@ -1,0 +1,28 @@
+# Test app for QuadletHub's own CI. whoami listens on 8080 here (--port), so no capability is needed.
+[Unit]
+Description=Hello (QuadletHub test app)
+
+[Container]
+Image=docker.io/traefik/whoami:v1.10.3@sha256:43a68d10b9dfcfc3ffbfe4dd42100dc9aeaf29b3a5636c856337a5940f1b4f1c
+ContainerName=hello
+Network=hello.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=50
+Environment=TZ={{tz}}
+Secret=hello_admin,type=env,target=HELLO_ADMIN
+Exec=--port 8080
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# setup.sh against fake podman/systemctl/loginctl/ss/curl. Run: bash tests/setup/test_setup.sh
+# shellcheck disable=SC2016,SC2034  # assertions are eval-ed strings; rc is read inside them
+set -uo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+STUBS="$ROOT/tests/setup/stubs"
+fails=0; passed=0
+
+new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
+  T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
+  unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
+  export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000
+  echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
+  node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
+  PKG="$T/pkg/hello"
+}
+run() { (cd "$PKG" && PATH="$STUBS:$PATH" ./setup.sh "$@" >"$T/out" 2>"$T/err"); echo $?; }
+ok() { if eval "$2"; then passed=$((passed+1)); else echo "FAIL $1: $2"; echo "--- out"; cat "$T/out"; echo "--- err"; cat "$T/err"; fails=$((fails+1)); fi; }
+U="$HOME/.config/containers/systemd"
+
+test_refuses_root() { new_case; export QH_FAKE_UID=0; rc=$(run)
+  ok root '[ "$rc" = 2 ] && grep -q rootless "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_refuses_old_podman() { new_case; export STUB_PODMAN_VERSION=4.9.3; rc=$(run)
+  ok oldpodman '[ "$rc" = 2 ] && grep -q "Podman 5" "$T/err"'; }
+test_port_busy() { new_case; export STUB_SS='LISTEN 0 4096 0.0.0.0:8999 0.0.0.0:* users:(("docker-proxy",pid=42,fd=4))'; rc=$(run)
+  ok portbusy '[ "$rc" = 2 ] && grep -q 8999 "$T/err" && grep -q docker-proxy "$T/err" && ! grep -q "restart hello.service" "$STUB_LOG"'; }
+test_fresh_install() { new_case; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok fresh '[ "$rc" = 0 ] && [ "$(grep -c "secret create hello_admin" "$STUB_LOG")" = 1 ] && grep -Eq "^hello_admin=[A-Za-z0-9]{48}$" "$STUB_DIR/secrets"'
+  ok units '[ -f "$U/hello/hello.container" ] && [ -f "$U/hello/hello.network" ] && [ -f "$HOME/.config/quadlethub/apps/hello.env" ]'
+  ok order 'grep -n "daemon-reload\|restart hello.service" "$STUB_LOG" | head -1 | grep -q daemon-reload && grep -q "restart hello.service" "$STUB_LOG"'
+  ok url 'grep -q "http://192.0.2.10:8999" "$T/out"'
+  ok nosecretleak '! grep -q "$(cut -d= -f2 "$STUB_DIR/secrets")" "$T/out" "$T/err" "$STUB_LOG"'; }
+test_rerun_keeps_secrets() { new_case; run >/dev/null; : > "$STUB_LOG"; export STUB_ACTIVE=1; rc=$(run --yes)
+  ok rerun '[ "$rc" = 0 ] && ! grep -q "secret create" "$STUB_LOG"'; }
+test_rerun_active_port_is_ours() { new_case; run >/dev/null; export STUB_ACTIVE=1 STUB_SS='LISTEN 0 4096 0.0.0.0:8999 0.0.0.0:* users:(("rootlessport",pid=7,fd=4))'; rc=$(run)
+  ok ownport '[ "$rc" = 0 ]'; }
+test_rerun_edited_unit_asks() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd"; echo "# my edit" >> "$U/hello/hello.container"; export STUB_ACTIVE=1
+  rc=$(run); ok declined '[ "$rc" = 3 ] && grep -q "my edit" "$U/hello/hello.container"'
+  rc=$(run --yes); ok replaced '[ "$rc" = 0 ] && ! grep -q "my edit" "$U/hello/hello.container" && ls "$U/hello/" | grep -q "hello.container.bak-"'; }
+test_linger_off_prints_command() { new_case; export STUB_LINGER=no; rc=$(run)
+  ok linger '[ "$rc" = 0 ] && grep -q "sudo loginctl enable-linger" "$T/out"'; }
+test_traefik_needs_entry() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; rc=$(run)
+  ok needtraefik '[ "$rc" = 2 ] && grep -q "install the Traefik entry first" "$T/err"'; }
+test_traefik_files() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok traefikfiles '[ "$rc" = 0 ] && [ -f "$U/traefik.container.d/hello.conf" ] && [ -f "$HOME/.config/quadlethub/traefik/dynamic/hello.yml" ] && grep -q "restart traefik.service" "$STUB_LOG"'
+  ok resolve 'grep -q -- "--resolve hi.myhome.duckdns.org:8443:127.0.0.1" "$STUB_LOG"'; }
+test_uninstall() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd"; : > "$STUB_LOG"; rc=$(run --uninstall)
+  ok uninstall '[ "$rc" = 0 ] && [ ! -e "$U/hello" ] && [ ! -e "$HOME/.config/quadlethub/apps/hello.env" ] && grep -q "stop hello.service" "$STUB_LOG" && grep -q daemon-reload "$STUB_LOG" && ! grep -q "secret rm" "$STUB_LOG" && ! grep -q "volume rm" "$STUB_LOG"'
+  run >/dev/null; : > "$STUB_LOG"; rc=$(run --uninstall --purge)
+  ok purge '[ "$rc" = 0 ] && grep -q "secret rm hello_admin" "$STUB_LOG" && grep -q "network rm -f hello" "$STUB_LOG"'; }
+test_unhealthy() { new_case; export STUB_HTTP_CODE=000; rc=$(run)
+  ok unhealthy '[ "$rc" = 4 ] && grep -q "journalctl --user -u hello.service" "$T/err"'; }
+
+test_kdbx_missing_cli() { new_case; export QH_KEEPASSXC_CLI=/nonexistent/keepassxc-cli; rc=$(run --kdbx "$T/x.kdbx"); unset QH_KEEPASSXC_CLI
+  ok kdbxmissing '[ "$rc" = 2 ] && grep -q "keepassxc-cli not found" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
+  new_case; printf 'pw\npw\n' | keepassxc-cli db-create -p "$T/db.kdbx" >/dev/null 2>&1
+  export QH_KDBX_PASSWORD=wrong; rc=$(run --kdbx "$T/db.kdbx")
+  ok kdbxwrong '[ "$rc" = 2 ] && grep -qi "could not open" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'
+  export QH_KDBX_PASSWORD=pw; rc=$(run --kdbx "$T/db.kdbx"); unset QH_KDBX_PASSWORD
+  stored=$(printf 'pw\n' | keepassxc-cli show -q -s -a password "$T/db.kdbx" QuadletHub/hello/hello_admin 2>/dev/null)
+  ok kdbxsaved '[ "$rc" = 0 ] && [ -n "$stored" ] && [ "hello_admin=$stored" = "$(cat "$STUB_DIR/secrets")" ]'
+  ok kdbxnoleak '! grep -q "$stored" "$T/out" "$T/err" "$STUB_LOG"'; }
+
+for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
+echo "setup.sh tests: $passed passed, $fails failed"
+[ "$fails" = 0 ]

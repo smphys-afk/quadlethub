@@ -1,0 +1,19 @@
+id: hello
+name: Hello
+description: A tiny web server that echoes the request back; used to test QuadletHub itself.
+category: Infrastructure
+upstream: https://github.com/traefik/whoami
+arch: [amd64, arm64]
+service: hello
+port: {host: 8999, container: 8080, path: /}
+extra_ports: []
+mem: 64m
+min_ram_mb: 32
+requires_https: false
+health: http
+secrets:
+  - {name: admin, generate: 48}
+fields: []
+members: []
+files: []
+hidden: true

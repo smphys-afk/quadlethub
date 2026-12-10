@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Fake podman for setup.sh tests. Logs calls; secrets kept in $STUB_DIR/secrets.
+echo "podman $*" >> "$STUB_LOG"
+case "$1 $2" in
+  "version --format") echo "${STUB_PODMAN_VERSION:-5.4.0}" ;;
+  "secret exists") grep -q "^$3=" "$STUB_DIR/secrets" 2>/dev/null ;;
+  "secret create") v=$(cat); echo "$3=$v" >> "$STUB_DIR/secrets" ;;
+  "secret rm") sed -i "/^$3=/d" "$STUB_DIR/secrets" 2>/dev/null; true ;;
+  "healthcheck run") exit "${STUB_HEALTH_RC:-0}" ;;
+  *) true ;;
+esac

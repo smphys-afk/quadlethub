@@ -1,0 +1,96 @@
+// Catalog loading and validation (Node only). Each catalog/<id>/ holds app.yaml plus templates.
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import YAML from "yaml";
+import { templateVariables } from "../core/render.mjs";
+
+export const CATEGORIES = ["Media", "Security", "Productivity", "Network", "Monitoring", "Development", "Downloads", "Infrastructure"];
+export const ARCHES = ["amd64", "arm64"];
+const KEYS = ["id", "name", "description", "category", "upstream", "arch", "service", "port", "extra_ports", "mem",
+  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden"];
+const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port"];
+const IMAGE = /^Image=[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)*:[^\s@]+@sha256:[0-9a-f]{64}$/;
+
+export async function loadCatalog(dir) {
+  const apps = [];
+  for (const ent of (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!ent.isDirectory()) continue;
+    const folder = join(dir, ent.name);
+    const meta = YAML.parse(await readFile(join(folder, "app.yaml"), "utf8")) ?? {};
+    const templates = {};
+    for (const f of (await readdir(folder)).sort()) {
+      if (f !== "app.yaml") templates[f] = await readFile(join(folder, f), "utf8");
+    }
+    apps.push({ ...meta, folder: ent.name, templates });
+  }
+  return apps;
+}
+
+function hostPorts(app) {
+  const ports = [];
+  if (app.port && app.port.host) ports.push(app.port.host);
+  for (const p of app.extra_ports ?? []) ports.push(p.host);
+  return ports;
+}
+
+// Lines of a template with the stack of blocks they sit in.
+function* linesWithBlocks(text) {
+  const stack = [];
+  for (const line of text.split("\n")) {
+    yield { line, stack: [...stack] };
+    for (const m of line.matchAll(/\{\{\s*([#^/])\s*([A-Za-z0-9_-]+)\s*\}\}/g)) {
+      if (m[1] === "/") stack.pop();
+      else stack.push(m[1] + m[2]);
+    }
+  }
+}
+
+export function validateApp(app, all) {
+  const errors = [];
+  const id = app.id;
+  for (const k of Object.keys(app)) if (!KEYS.includes(k) && k !== "folder" && k !== "templates") errors.push(`unknown key '${k}'`);
+  for (const k of KEYS) if (!(k in app)) errors.push(`missing key '${k}'`);
+  if (!/^[a-z0-9-]+$/.test(id ?? "")) errors.push(`id '${id}' must match ^[a-z0-9-]+$`);
+  if (id !== app.folder) errors.push(`id '${id}' differs from folder '${app.folder}'`);
+  if (!CATEGORIES.includes(app.category)) errors.push(`category '${app.category}' is not one of ${CATEGORIES.join(", ")}`);
+  if (!Array.isArray(app.arch) || app.arch.length === 0 || app.arch.some((a) => !ARCHES.includes(a))) errors.push(`arch must list some of ${ARCHES.join(", ")}`);
+  if (!["http", "container", "active"].includes(app.health)) errors.push(`health '${app.health}' must be http, container or active`);
+  if (app.health === "http" && !app.port) errors.push("health http needs a port");
+  if (!/^[1-9]\d*[mg]$/.test(app.mem ?? "")) errors.push(`mem '${app.mem}' must look like 256m`);
+  for (const s of app.secrets ?? []) {
+    if (!/^[a-z0-9_]+$/.test(s.name ?? "")) errors.push(`secret name '${s.name}' must match ^[a-z0-9_]+$`);
+    if (!s.generate === !s.ask) errors.push(`secret '${s.name}' needs exactly one of generate or ask`);
+  }
+
+  const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id)]);
+  for (const [file, text] of Object.entries(app.templates ?? {})) {
+    for (const v of templateVariables(text)) if (!allowed.has(v)) errors.push(`${file}: unknown variable '${v}'`);
+    if (!file.endsWith(".container")) continue;
+    let ro = false, drop = false, nnp = false;
+    for (const { line, stack } of linesWithBlocks(text)) {
+      if (line.startsWith("Image=") && !IMAGE.test(line)) errors.push(`${file}: image must be pinned as name:tag@sha256:<digest> (${line})`);
+      if (/^Pull=/.test(line)) errors.push(`${file}: Pull= must never be set`);
+      if (/^PublishPort=/.test(line) && !stack.includes("^traefik") && id !== "traefik") errors.push(`${file}: PublishPort outside a {{^traefik}} block`);
+      if (/^ReadOnly=true$/.test(line) || /^# ReadOnly off:/.test(line)) ro = true;
+      if (line === "DropCapability=ALL") drop = true;
+      if (line === "NoNewPrivileges=true") nnp = true;
+    }
+    if (!ro) errors.push(`${file}: needs ReadOnly=true (or a '# ReadOnly off: <why>' comment)`);
+    if (!drop) errors.push(`${file}: needs DropCapability=ALL`);
+    if (!nnp) errors.push(`${file}: needs NoNewPrivileges=true`);
+  }
+
+  for (const other of all) {
+    if (other === app) continue;
+    if (other.id === id) errors.push(`duplicate id '${id}'`);
+    for (const p of hostPorts(app)) if (hostPorts(other).includes(p)) errors.push(`port ${p} used by ${other.id}`);
+  }
+  return errors;
+}
+
+export function buildCatalogJson(apps, { includeHidden = false } = {}) {
+  return {
+    version: 1,
+    apps: apps.filter((a) => includeHidden || !a.hidden).map(({ folder, ...rest }) => rest),
+  };
+}

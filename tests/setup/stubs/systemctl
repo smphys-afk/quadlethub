@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$STUB_LOG"
+case "$*" in
+  "--user show-environment") [ -z "${STUB_NO_USER_SYSTEMD:-}" ] ;;
+  "--user cat traefik.service") [ "${STUB_TRAEFIK:-0}" = 1 ] ;;
+  "--user is-active --quiet "*) [ "${STUB_ACTIVE:-0}" = 1 ] ;;
+  *) true ;;
+esac

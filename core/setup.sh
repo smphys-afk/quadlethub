@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# QuadletHub installer: puts this app's Quadlet units in place and starts it under rootless Podman.
+#
+#   ./setup.sh                    install, or update an installed app (secrets are kept)
+#   ./setup.sh --yes              also replace units you edited (a .bak-<time> copy is kept)
+#   ./setup.sh --kdbx FILE        also save the secrets it creates into your KeePassXC database
+#   ./setup.sh --uninstall        stop and remove the units (data volumes and secrets are kept)
+#   ./setup.sh --uninstall --purge   ...and delete the data volumes, networks and secrets too
+#
+# Exit codes: 0 ok, 2 a check failed (nothing changed), 3 you declined, 4 started but not healthy.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=/dev/null
+. "$here/quadlethub.env"
+
+yes=0 uninstall=0 purge=0 kdbx=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --yes) yes=1 ;;
+    --uninstall) uninstall=1 ;;
+    --purge) purge=1 ;;
+    --kdbx) kdbx=${2:?--kdbx needs a file}; shift ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) echo "setup.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+die() { echo "setup.sh: $1" >&2; exit "${2:-2}"; }
+say() { echo "==> $*"; }
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+units_dir="$config/containers/systemd/$QH_APP"
+dropin="$config/containers/systemd/traefik.container.d/$QH_APP.conf"
+qh="$config/quadlethub"
+route="$qh/traefik/dynamic/$QH_APP.yml"
+app_config="$qh/$QH_APP"
+manifest="$qh/apps/$QH_APP.env"
+interactive() { [ -z "${QH_NONINTERACTIVE:-}" ] && [ -t 0 ]; }
+
+# ---------- checks (nothing is changed before these pass) ----------
+[ "${QH_FAKE_UID:-$(id -u)}" != 0 ] || die "run this as your normal user, not root or sudo: QuadletHub installs rootless Podman units"
+command -v podman >/dev/null || die "Podman is not installed; see the QuadletHub docs, 'Install Podman'"
+ver=$(podman version --format '{{.Client.Version}}' 2>/dev/null || echo 0)
+[ "${ver%%.*}" -ge 5 ] 2>/dev/null || die "Podman 5 or newer is needed, this machine has $ver; see the QuadletHub docs, 'Install Podman'"
+systemctl --user show-environment >/dev/null 2>&1 ||
+  die "no systemd user session; log in as this user directly (ssh or console), not through su or sudo"
+
+if [ "$uninstall" = 1 ]; then
+  say "Removing $QH_NAME"
+  systemctl --user stop "$QH_SERVICE.service" 2>/dev/null || true
+  vols=() nets=()
+  for f in "$units_dir"/*.volume "$units_dir"/*.network; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f"); base=${base%.*}
+    named=$(sed -n 's/^\(VolumeName\|NetworkName\)=//p' "$f" | head -1)
+    case "$f" in *.volume) vols+=("${named:-systemd-$base}") ;; *) nets+=("${named:-systemd-$base}") ;; esac
+  done
+  had_dropin=0; [ -f "$dropin" ] && had_dropin=1
+  rm -rf "$units_dir" "$app_config"
+  rm -f "$dropin" "$route" "$manifest"
+  systemctl --user daemon-reload
+  [ "$had_dropin" = 1 ] && systemctl --user restart traefik.service || true
+  if [ "$purge" = 1 ]; then
+    for v in "${vols[@]}"; do podman volume rm -f "$v" >/dev/null 2>&1 || true; done
+    for n in "${nets[@]}"; do podman network rm -f "$n" >/dev/null 2>&1 || true; done
+    for s in ${QH_SECRETS_GEN:-} ${QH_SECRETS_ASK:-}; do podman secret rm "${s%%:*}" >/dev/null 2>&1 || true; done
+    say "Removed, including its data and secrets."
+  else
+    say "Removed. Data volumes and secrets are kept; --uninstall --purge deletes them too."
+  fi
+  exit 0
+fi
+
+if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null || echo no)" != yes ]; then
+  echo "NOTE: lingering is off, so $QH_NAME stops when you log out and won't start at boot."
+  echo "      Fix once, in your own terminal:  sudo loginctl enable-linger $USER"
+fi
+mem_kb=$(awk '/^MemTotal:/ {print $2}' "${QH_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
+if [ "${QH_MIN_RAM_MB:-0}" -gt 0 ] && [ "$((mem_kb / 1024))" -lt "$QH_MIN_RAM_MB" ]; then
+  echo "NOTE: $QH_NAME wants at least ${QH_MIN_RAM_MB} MB of RAM; this machine has $((mem_kb / 1024)) MB."
+fi
+
+if [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
+  systemctl --user cat traefik.service >/dev/null 2>&1 ||
+    die "this download is set up for Traefik: install the Traefik entry first (or download again without 'I have Traefik')"
+fi
+
+if ! systemctl --user is-active --quiet "$QH_SERVICE.service"; then
+  listeners=$(ss -Htlnup 2>/dev/null || true)
+  for p in ${QH_PORT:-} ${QH_EXTRA_PORTS:-}; do
+    port=${p%%/*}
+    line=$(grep -E "[:.]${port}[[:space:]]" <<<"$listeners" | head -1 || true)
+    if [ -n "$line" ]; then
+      who=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<<"$line")
+      die "port $port is already in use${who:+ by $who}. Stop that (often the old Docker container), or download again with another port."
+    fi
+  done
+fi
+
+# ---------- what goes where ----------
+pairs=()   # "source|destination"
+for f in "$here"/units/*; do pairs+=("$f|$units_dir/$(basename "$f")"); done
+if [ -d "$here/config" ]; then
+  for f in "$here"/config/*; do pairs+=("$f|$app_config/$(basename "$f")"); done
+fi
+if [ -d "$here/traefik/dynamic" ]; then
+  pairs+=("$here/traefik/traefik.container.d/$QH_APP.conf|$dropin" "$here/traefik/dynamic/$QH_APP.yml|$route")
+fi
+
+changed=()
+for pr in "${pairs[@]}"; do
+  src=${pr%%|*} dst=${pr#*|}
+  if [ -f "$dst" ] && ! cmp -s "$src" "$dst"; then changed+=("$dst"); fi
+done
+if [ "${#changed[@]}" -gt 0 ] && [ "$yes" = 0 ]; then
+  echo "These installed files differ from this download (you or an older version changed them):"
+  printf '  %s\n' "${changed[@]}"
+  if interactive; then
+    read -r -p "Replace them? A .bak copy of each is kept. [y/N] " a
+    [ "$a" = y ] || [ "$a" = Y ] || die "nothing changed" 3
+  else
+    die "nothing changed; run again with --yes to replace them (a .bak copy of each is kept)" 3
+  fi
+fi
+
+# ---------- KeePassXC (checked before anything is created) ----------
+kp=${QH_KEEPASSXC_CLI:-keepassxc-cli}
+master=""
+if [ -n "$kdbx" ]; then
+  command -v "$kp" >/dev/null 2>&1 || die "--kdbx: keepassxc-cli not found (install KeePassXC, or run without --kdbx)"
+  [ -f "$kdbx" ] || die "--kdbx: no database at $kdbx"
+  if [ -n "${QH_KDBX_PASSWORD:-}" ]; then master=$QH_KDBX_PASSWORD   # tests only
+  elif interactive; then read -r -s -p "KeePassXC master password for $kdbx: " master; echo
+  else die "--kdbx needs a terminal to ask for the database password"; fi
+  printf '%s\n' "$master" | "$kp" ls -q "$kdbx" >/dev/null 2>&1 || die "--kdbx: could not open $kdbx (wrong password?)"
+fi
+
+# ---------- secrets ----------
+created=()
+declare -A newval=()
+for spec in ${QH_SECRETS_GEN:-}; do
+  name=${spec%%:*} len=${spec#*:}
+  podman secret exists "$name" && continue
+  value=$(set +o pipefail; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c "$len")
+  printf '%s' "$value" | podman secret create "$name" - >/dev/null
+  created+=("$name"); newval[$name]=$value
+  unset value
+done
+for name in ${QH_SECRETS_ASK:-}; do
+  podman secret exists "$name" && continue
+  envname="QH_SECRET_$name"
+  if [ -n "${!envname:-}" ]; then
+    value=${!envname}
+  elif interactive; then
+    prompt="QH_PROMPT_$name"
+    read -r -s -p "${!prompt:-$name}: " value; echo
+  else
+    die "secret $name is needed; run setup.sh in a terminal so it can ask for it"
+  fi
+  [ -n "$value" ] || die "secret $name was empty; nothing installed"
+  printf '%s' "$value" | podman secret create "$name" - >/dev/null
+  created+=("$name"); newval[$name]=$value
+  unset value
+done
+[ "${#created[@]}" -eq 0 ] || say "Created Podman secrets: ${created[*]} (see one with: podman secret inspect --showsecret NAME)"
+
+if [ -n "$kdbx" ] && [ "${#created[@]}" -gt 0 ]; then
+  printf '%s\n' "$master" | "$kp" mkdir -q "$kdbx" QuadletHub >/dev/null 2>&1 || true
+  printf '%s\n' "$master" | "$kp" mkdir -q "$kdbx" "QuadletHub/$QH_APP" >/dev/null 2>&1 || true
+  missed=()
+  for name in "${created[@]}"; do
+    printf '%s\n%s\n' "$master" "${newval[$name]}" | "$kp" add -q -p "$kdbx" "QuadletHub/$QH_APP/$name" >/dev/null 2>&1 ||
+      missed+=("$name")
+  done
+  if [ "${#missed[@]}" -gt 0 ]; then
+    echo "NOTE: could not save to KeePassXC: ${missed[*]}. Recover each with: podman secret inspect --showsecret NAME"
+  else
+    say "Saved ${#created[@]} secret(s) in $kdbx under QuadletHub/$QH_APP"
+  fi
+fi
+unset master newval
+
+# ---------- install ----------
+stamp=$(date +%Y%m%d%H%M%S)
+for pr in "${pairs[@]}"; do
+  src=${pr%%|*} dst=${pr#*|}
+  mkdir -p "$(dirname "$dst")"
+  if [ -f "$dst" ] && ! cmp -s "$src" "$dst"; then cp -p "$dst" "$dst.bak-$stamp"; fi
+  cp "$src" "$dst"
+done
+mkdir -p "$(dirname "$manifest")"
+cp "$here/quadlethub.env" "$manifest"
+
+say "Starting $QH_NAME"
+systemctl --user daemon-reload
+[ -d "$here/traefik/dynamic" ] && systemctl --user restart traefik.service
+systemctl --user restart "$QH_SERVICE.service"
+
+# ---------- health ----------
+healthy() {
+  case "$QH_HEALTH" in
+    http)
+      if [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
+        code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" \
+          "https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH" || true)
+      else
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH" || true)
+      fi
+      [ -n "$code" ] && [ "$code" != 000 ] && [ "$code" -lt 500 ] ;;
+    container) podman healthcheck run "$QH_SERVICE" >/dev/null 2>&1 ;;
+    *) systemctl --user is-active --quiet "$QH_SERVICE.service" ;;
+  esac
+}
+deadline=$((SECONDS + ${QH_HEALTH_TIMEOUT:-180}))
+until healthy; do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    die "$QH_NAME started but is not answering yet. Look at: journalctl --user -u $QH_SERVICE.service -n 50" 4
+  fi
+  sleep 1
+done
+
+host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+url=${QH_URL//__HOST__/${host:-localhost}}
+say "$QH_NAME is running.${url:+ Open $url}"

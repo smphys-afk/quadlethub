@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "curl $*" >> "$STUB_LOG"
+echo "${STUB_HTTP_CODE:-200}"

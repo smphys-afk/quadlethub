@@ -1,0 +1,65 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cp, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadCatalog, validateApp, buildCatalogJson } from "../../tools/catalog.mjs";
+
+const FIX = new URL("../fixtures/catalog", import.meta.url).pathname;
+
+async function mutated(edit) {
+  const dir = await mkdtemp(join(tmpdir(), "qh-cat-"));
+  await cp(join(FIX, "hello"), join(dir, "hello"), { recursive: true });
+  await edit(dir);
+  const apps = await loadCatalog(dir);
+  return { dir, apps, errors: validateApp(apps[0], apps) };
+}
+const edit = (file, from, to) => async (dir) => {
+  const p = join(dir, "hello", file);
+  await writeFile(p, (await readFile(p, "utf8")).replace(from, to));
+};
+
+test("hello fixture is valid", async () => {
+  const apps = await loadCatalog(FIX);
+  assert.equal(apps.length, 1);
+  assert.deepEqual(validateApp(apps[0], apps), []);
+  assert.ok(apps[0].templates["hello.container"]);
+  assert.equal(apps[0].templates["app.yaml"], undefined);
+});
+
+const cases = [
+  ["image without digest", edit("hello.container", /@sha256:[0-9a-f]+/, ""), /pinned/],
+  ["Pull= line", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPull=always"), /Pull=/],
+  ["bare PublishPort", edit("hello.container", "{{^traefik}}\nPublishPort={{port}}:8080\n{{/traefik}}", "PublishPort={{port}}:8080"), /PublishPort outside/],
+  ["unknown variable", edit("hello.container", "TZ={{tz}}", "TZ={{foo}}"), /unknown variable 'foo'/],
+  ["missing DropCapability", edit("hello.container", "DropCapability=ALL\n", ""), /DropCapability=ALL/],
+  ["id differs from folder", edit("app.yaml", "id: hello", "id: other"), /folder/],
+  ["bad category", edit("app.yaml", "category: Infrastructure", "category: Stuff"), /category/],
+  ["unknown key", edit("app.yaml", "hidden: true", "hidden: true\ncolour: red"), /unknown key 'colour'/],
+];
+for (const [name, fn, re] of cases) {
+  test(`rejects: ${name}`, async () => {
+    const { dir, errors } = await mutated(fn);
+    await rm(dir, { recursive: true });
+    assert.ok(errors.some((e) => re.test(e)), `${re} not in ${JSON.stringify(errors)}`);
+  });
+}
+
+test("duplicate host port across apps", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qh-cat-"));
+  await cp(join(FIX, "hello"), join(dir, "hello"), { recursive: true });
+  await cp(join(FIX, "hello"), join(dir, "hello2"), { recursive: true });
+  const p = join(dir, "hello2", "app.yaml");
+  await writeFile(p, (await readFile(p, "utf8")).replace("id: hello", "id: hello2"));
+  const apps = await loadCatalog(dir);
+  const errors = validateApp(apps.find((a) => a.id === "hello2"), apps);
+  await rm(dir, { recursive: true });
+  assert.ok(errors.some((e) => /port 8999 used by hello/.test(e)), JSON.stringify(errors));
+});
+
+test("hidden apps are left out of catalog.json", async () => {
+  const json = buildCatalogJson(await loadCatalog(FIX));
+  assert.equal(json.version, 1);
+  assert.deepEqual(json.apps, []);
+  assert.equal(buildCatalogJson(await loadCatalog(FIX), { includeHidden: true }).apps[0].id, "hello");
+});

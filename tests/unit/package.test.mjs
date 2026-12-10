@@ -1,0 +1,72 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import JSZip from "jszip";
+import { loadCatalog } from "../../tools/catalog.mjs";
+import { buildPackage, buildZip } from "../../core/package.mjs";
+import { RenderError } from "../../core/render.mjs";
+
+const FIX = new URL("../fixtures/catalog", import.meta.url).pathname;
+const hello = (await loadCatalog(FIX)).find((a) => a.id === "hello");
+const SETUP = "#!/bin/bash\necho setup\n";
+const base = { tz: "UTC", port: "8999", mem: "64m", traefik: false };
+
+function env(files, key) {
+  const m = files["hello/quadlethub.env"].match(new RegExp(`^${key}=(.*)$`, "m"));
+  return m ? m[1] : undefined;
+}
+
+test("plain mode publishes the port and has no Traefik files", () => {
+  const f = buildPackage(hello, base, SETUP);
+  assert.match(f["hello/units/hello.container"], /^PublishPort=8999:8080$/m);
+  assert.ok(f["hello/units/hello.network"]);
+  assert.equal(f["hello/setup.sh"], SETUP);
+  assert.match(f["hello/README.md"], /port 8999/);
+  assert.equal(Object.keys(f).some((k) => k.startsWith("hello/traefik/")), false);
+  assert.equal(env(f, "QH_TRAEFIK"), "'0'");
+  assert.equal(env(f, "QH_URL"), "'http://__HOST__:8999'");
+  assert.equal(env(f, "QH_SECRETS_GEN"), "'hello_admin:48'");
+  assert.equal(env(f, "QH_SERVICE"), "'hello'");
+});
+
+test("traefik mode: no port, drop-in, route, https URL", () => {
+  const f = buildPackage(hello, { ...base, traefik: true, subdomain: "hi", domain: "myhome" }, SETUP);
+  assert.doesNotMatch(f["hello/units/hello.container"], /PublishPort/);
+  assert.equal(f["hello/traefik/traefik.container.d/hello.conf"], "[Container]\nNetwork=hello.network\n");
+  const route = f["hello/traefik/dynamic/hello.yml"];
+  assert.match(route, /Host\(`hi\.myhome\.duckdns\.org`\)/);
+  assert.match(route, /certResolver: duckdns/);
+  assert.match(route, /url: http:\/\/hello:8080/);
+  assert.equal(env(f, "QH_URL"), "'https://hi.myhome.duckdns.org:8443'");
+  assert.equal(env(f, "QH_TRAEFIK"), "'1'");
+});
+
+test("acme off leaves the certificate resolver out", () => {
+  const f = buildPackage(hello, { ...base, traefik: true, subdomain: "hi", domain: "myhome", acme: false }, SETUP);
+  assert.doesNotMatch(f["hello/traefik/dynamic/hello.yml"], /certResolver/);
+});
+
+test("https 443 gives a URL without port", () => {
+  const f = buildPackage(hello, { ...base, traefik: true, subdomain: "hi", domain: "myhome", https_port: "443" }, SETUP);
+  assert.equal(env(f, "QH_URL"), "'https://hi.myhome.duckdns.org'");
+});
+
+test("requires_https app without Traefik is refused", () => {
+  assert.throws(() => buildPackage({ ...hello, requires_https: true }, base, SETUP), /needs HTTPS/);
+});
+
+test("invalid values are listed", () => {
+  assert.throws(() => buildPackage(hello, { ...base, port: "80", tz: "Mars/Base" }, SETUP),
+    (e) => e instanceof RenderError && /port:/.test(e.message) && /tz:/.test(e.message));
+});
+
+test("injection attempt in a value is refused", () => {
+  assert.throws(() => buildPackage(hello, { ...base, tz: "UTC\nExec=/bin/sh" }, SETUP), /tz:/);
+});
+
+test("zip round trip keeps files and makes setup.sh executable", async () => {
+  const f = buildPackage(hello, base, SETUP);
+  const zip = await JSZip.loadAsync(await buildZip(f, JSZip));
+  assert.deepEqual(Object.keys(zip.files).filter((k) => !zip.files[k].dir).sort(), Object.keys(f).sort());
+  assert.equal(await zip.file("hello/units/hello.container").async("string"), f["hello/units/hello.container"]);
+  assert.equal(zip.files["hello/setup.sh"].unixPermissions & 0o777, 0o755);
+});
