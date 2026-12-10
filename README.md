@@ -1,3 +1,49 @@
 # QuadletHub
 
-Hardened rootless Podman Quadlets for your homelab: pick an app, fill a short form, download a zip, run one command. Work in progress.
+Hardened, rootless Podman setups for self-hosted apps. Pick an app, fill a short form, download a
+zip, run one command: about five minutes from "I want Jellyfin" to Jellyfin running as a systemd
+service, with no Docker, no root and no compose file.
+
+**Site and app catalog: https://smphys-afk.github.io/quadlethub/**
+
+## What you get
+
+- **Rootless.** Apps run as your normal user under Podman 5 and systemd (Quadlets).
+- **Hardened by default.** Read-only container filesystems, every Linux capability dropped, no new
+  privileges, private networks for databases, images pinned by digest.
+- **Tested for real.** Every app is installed by CI on amd64 and arm64, directly and behind Traefik,
+  and on a Debian 13 machine whose CPU has no AVX.
+- **One script per app.** `setup.sh` checks the machine, creates passwords as Podman secrets, installs
+  the units, starts the app and waits until it answers. Run it again to update; `--uninstall` to
+  remove.
+- **Optional HTTPS.** The Traefik entry gives every app `https://<app>.<you>.duckdns.org` with a free
+  wildcard certificate, without opening anything to the internet.
+
+The catalog has 22 apps: Jellyfin, Navidrome, Immich, Nextcloud, Vaultwarden, Forgejo, the arr stack
+and more. The [setup guide](https://smphys-afk.github.io/quadlethub/docs/getting-started) covers
+installing Podman 5, moving data off Docker, Traefik with DuckDNS, updates and backups.
+
+## Repository layout
+
+| Path | What |
+| --- | --- |
+| `catalog/<app>/` | One app: `app.yaml` (form, ports, secrets) and its Quadlet templates and README |
+| `core/` | The renderer (shared by the site and tests) and `setup.sh` |
+| `site/` | The static site (Astro); zips are built in the browser |
+| `tests/` | Unit tests, `setup.sh` tests, real installs (`tests/install`), the no-AVX VM (`tests/vm`) |
+| `tools/` | Catalog checks and helpers for adding apps |
+
+## Adding an app
+
+See [docs/adding-an-app.md](docs/adding-an-app.md). In short: a folder in `catalog/`, values for
+the install test, `npm test && npm run check`, and a real install in both modes:
+
+```bash
+bash tests/install/run-app.sh <app> plain
+bash tests/install/run-app.sh <app> traefik
+```
+
+## Licence
+
+[MIT](LICENSE). The apps themselves are their authors' work, under their own licences; QuadletHub
+ships only the setup files around them.

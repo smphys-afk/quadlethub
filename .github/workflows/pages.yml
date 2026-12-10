@@ -1,5 +1,4 @@
 # Builds the site and publishes it to GitHub Pages (https://smphys-afk.github.io/quadlethub/).
-# Off until the catalog is ready to go public (plan Task 23): remove the `if: false` lines then.
 name: pages
 on:
   push:
@@ -15,7 +14,6 @@ concurrency:
 
 jobs:
   build:
-    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +31,6 @@ jobs:
           path: site/dist
 
   deploy:
-    if: false
     needs: build
     runs-on: ubuntu-latest
     permissions:
