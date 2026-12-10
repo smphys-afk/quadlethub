@@ -29,7 +29,7 @@
   ],
   "packageRules": [
     {
-      "description": "Non-breaking updates (patch, minor, digests) merge themselves, only after every CI check on the PR is green",
+      "description": "Non-breaking updates (patch, minor, digests) merge themselves, only after every CI check on the PR is green; a release must be 3 days old first (bad releases are usually pulled or fixed by then)",
       "matchUpdateTypes": [
         "patch",
         "minor",
@@ -37,6 +37,7 @@
         "pinDigest"
       ],
       "automerge": true,
+      "minimumReleaseAge": "3 days",
       "automergeType": "pr",
       "automergeStrategy": "rebase"
     },

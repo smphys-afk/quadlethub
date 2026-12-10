@@ -55,6 +55,10 @@ test("non-breaking updates merge themselves once CI is green", () => {
   assert.equal(cfg.ignoreTests ?? false, false, "automerge must wait for the PR's checks");
   // GitHub auto-merge is off and main has no required checks: Renovate merges itself, after it sees all checks green.
   assert.equal(cfg.platformAutomerge, false);
+  // A new release waits 3 days before it can merge itself: bad releases are usually pulled or fixed by then.
+  for (const type of ["patch", "minor"]) {
+    assert.equal(effective({ pkg: "docker.io/library/traefik", type, version: "v3.8.1" }).minimumReleaseAge, "3 days", type);
+  }
   assert.equal(effective({ pkg: "astro", type: "minor", version: "7.4.14" }).automerge, true, "npm minor");
 });
 
