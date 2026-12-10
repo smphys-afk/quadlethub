@@ -96,7 +96,10 @@ export function validateApp(app, all) {
     for (const { line, stack } of linesWithBlocks(text)) {
       if (line.startsWith("Image=") && !IMAGE.test(line)) errors.push(`${file}: image must be pinned as name:tag@sha256:<digest> (${line})`);
       if (/^Pull=/.test(line)) errors.push(`${file}: Pull= must never be set`);
-      if (/^PublishPort=/.test(line) && !stack.includes("^traefik") && id !== "traefik") errors.push(`${file}: PublishPort outside a {{^traefik}} block`);
+      // Web ports go through Traefik when it is on; extra ports (DNS and other non-HTTP) are always published.
+      const pub = /^PublishPort=(?:[^:]*:)?(\d+):/.exec(line);
+      const extra = pub && (app.extra_ports ?? []).some((p) => String(p.host) === pub[1]);
+      if (/^PublishPort=/.test(line) && !stack.includes("^traefik") && id !== "traefik" && !extra) errors.push(`${file}: PublishPort outside a {{^traefik}} block`);
       if (/^ReadOnly=true$/.test(line) || /^# ReadOnly off:/.test(line)) ro = true;
       if (line === "DropCapability=ALL") drop = true;
       if (line === "NoNewPrivileges=true") nnp = true;

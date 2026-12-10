@@ -82,3 +82,19 @@ test("hidden apps are left out of catalog.json", async () => {
   assert.deepEqual(json.apps, []);
   assert.equal(buildCatalogJson(await loadCatalog(FIX), { includeHidden: true }).apps[0].id, "hello");
 });
+
+// Extra ports (not HTTP, e.g. DNS) stay published behind Traefik; only those may sit outside {{^traefik}}.
+const withExtra = (port) => async (dir) => {
+  await edit("app.yaml", "extra_ports: []", `extra_ports:\n  - {host: ${port}, proto: udp}`)(dir);
+  await edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPublishPort=5300:53/udp")(dir);
+};
+test("accepts: bare PublishPort for a listed extra port", async () => {
+  const { dir, errors } = await mutated(withExtra(5300));
+  await rm(dir, { recursive: true });
+  assert.ok(!errors.some((e) => /PublishPort/.test(e)), JSON.stringify(errors));
+});
+test("rejects: bare PublishPort for a port not in extra_ports", async () => {
+  const { dir, errors } = await mutated(withExtra(5301));
+  await rm(dir, { recursive: true });
+  assert.ok(errors.some((e) => /PublishPort outside/.test(e)), JSON.stringify(errors));
+});
