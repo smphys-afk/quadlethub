@@ -63,3 +63,14 @@ test('catalog lists Traefik first and links to app pages', async ({ page }) => {
   await page.fill('#app-search', 'hello');
   await expect(page.locator('[data-app-card]:visible')).toHaveCount(1);
 });
+
+test('the clean-addresses choice is remembered for the next app', async ({ page }) => {
+  await page.goto('/quadlethub/apps/hello');
+  await page.check('#field-traefik');
+  await page.fill('#field-domain', 'myhome');
+  await page.check('#field-clean_urls');
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download zip' }).click()]);
+  await page.goto('/quadlethub/apps/hello');
+  await page.check('#field-traefik');
+  await expect(page.locator('#field-clean_urls')).toBeChecked();
+});

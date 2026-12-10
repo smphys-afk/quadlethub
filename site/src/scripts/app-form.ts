@@ -11,7 +11,7 @@ const SAVED_KEY = 'quadlethub-saved';
 const form = document.getElementById('app-form') as HTMLFormElement | null;
 if (form) init(form);
 
-function loadSaved(): { tz?: string; domain?: string } {
+function loadSaved(): { tz?: string; domain?: string; clean_urls?: boolean } {
   try {
     return JSON.parse(localStorage.getItem(SAVED_KEY) ?? '{}');
   } catch {
@@ -29,6 +29,8 @@ function init(form: HTMLFormElement) {
   for (const f of fields) {
     const el = input(f.id);
     if (el && el.type !== 'checkbox' && f.value) el.value = String(f.value);
+    // The one remembered checkbox: the clean-addresses choice made once for this machine.
+    if (el && el.type === 'checkbox' && f.id === 'clean_urls') el.checked = Boolean(f.value);
   }
 
   const raw = () => {
@@ -102,7 +104,8 @@ function init(form: HTMLFormElement) {
       form.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
       return;
     }
-    localStorage.setItem(SAVED_KEY, JSON.stringify({ ...saved, tz: values.tz, ...(values.domain ? { domain: values.domain } : {}) }));
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ ...saved, tz: values.tz, ...(values.domain ? { domain: values.domain } : {}),
+      ...(values.clean_urls !== undefined ? { clean_urls: values.clean_urls === true || values.clean_urls === 'true' } : {}) }));
     const data = await buildZip(files, JSZip);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/zip' }));

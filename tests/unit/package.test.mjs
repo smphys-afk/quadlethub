@@ -141,3 +141,13 @@ test("a generated secret may be hex (keys that must be hex, e.g. Infisical's)", 
   const app = { ...hello, secrets: [{ name: "admin", generate: 48 }, { name: "key", generate: 32, charset: "hex" }] };
   assert.equal(env(buildPackage(app, base, SETUP), "QH_SECRETS_GEN"), "'hello_admin:48 hello_key:32:hex'");
 });
+
+// Clean addresses: a root redirect (redirect.sh) sends 443 to Traefik's real port, so the browser's
+// address has no port while Traefik and setup.sh's local health check keep the real one.
+test("clean_urls: public addresses without port, health check keeps Traefik's real port", () => {
+  const app = { ...hello, templates: { ...hello.templates, "README.md.tmpl": "U={{public_url}} H={{public_host}}" } };
+  const f = buildPackage(app, { ...base, traefik: true, subdomain: "hi", domain: "myhome", clean_urls: true }, SETUP);
+  assert.equal(f["hello/README.md"], "U=https://hi.myhome.duckdns.org H=hi.myhome.duckdns.org");
+  assert.equal(env(f, "QH_URL"), "'https://hi.myhome.duckdns.org'");
+  assert.equal(env(f, "QH_HTTPS_PORT"), "'8443'");
+});

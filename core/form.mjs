@@ -37,12 +37,14 @@ export function formModel(app, saved = {}) {
         help: "the part before .duckdns.org, as set up in the Traefik entry" },
       { id: "https_port", label: "Traefik HTTPS port", type: "port", min: 1, value: "8443", show: "traefik",
         help: "the HTTPS port you chose for Traefik" },
+      { id: "clean_urls", label: "Clean addresses (no :8443): I ran redirect.sh", type: "bool", value: Boolean(saved.clean_urls),
+        show: "traefik", help: "see the guide, 'Clean addresses'" },
     );
   }
   // An app may define a common field itself (the Traefik entry's domain): its definition wins, in the common slot.
-  const fields = common.map((c) => (own.has(c.id) ? withValue(own.get(c.id), c.id === "domain" ? saved.domain : undefined) : c));
+  const fields = common.map((c) => (own.has(c.id) ? withValue(own.get(c.id), savedFor(saved, c.id)) : c));
   const seen = new Set(fields.map((f) => f.id));
-  for (const f of app.fields ?? []) if (!seen.has(f.id)) fields.push(withValue(f, f.id === "domain" ? saved.domain : undefined));
+  for (const f of app.fields ?? []) if (!seen.has(f.id)) fields.push(withValue(f, savedFor(saved, f.id)));
   for (const m of app.members ?? []) {
     fields.push({ id: m.id, label: m.name ? `Include ${m.name}` : m.id, type: "bool", value: m.default ?? true,
       help: m.description });
@@ -50,8 +52,13 @@ export function formModel(app, saved = {}) {
   return fields;
 }
 
+// Values the form remembers between apps (the DuckDNS name, the clean-addresses choice).
+function savedFor(saved, id) {
+  return id === "domain" ? saved.domain : id === "clean_urls" ? saved.clean_urls : undefined;
+}
+
 function withValue(f, saved) {
-  return { label: f.id, ...f, value: f.type === "bool" ? Boolean(f.default) : str(saved || f.default) };
+  return { label: f.id, ...f, value: f.type === "bool" ? Boolean(saved ?? f.default) : str(saved || f.default) };
 }
 
 const visible = (f, traefik) => !f.show || (f.show === "traefik") === traefik;

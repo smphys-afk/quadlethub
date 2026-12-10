@@ -49,3 +49,8 @@ test("token reaches Traefik only as a mounted Podman secret, asked at install", 
 test("the entry itself has no route or drop-in", () => {
   assert.ok(!Object.keys(pkg({})).some((p) => p.startsWith("traefik/traefik/")));
 });
+
+test("clean_urls: HTTP redirects to :443 (the redirect sends 443 on to Traefik)", () => {
+  assert.match(pkg({ clean_urls: true })["traefik/config/traefik.yml"], /to: ":443"/);
+  assert.match(pkg({})["traefik/config/traefik.yml"], /to: ":8443"/);
+});

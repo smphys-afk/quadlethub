@@ -16,7 +16,7 @@ entryPoints:
     http:
       redirections:
         entryPoint:
-          to: ":{{https_port}}"
+          to: ":{{#clean_urls}}443{{/clean_urls}}{{^clean_urls}}{{https_port}}{{/clean_urls}}"
           scheme: https
           permanent: true
   websecure:

@@ -10,7 +10,9 @@ export function commonFields(app, traefik) {
   if (traefik) {
     f.push({ id: "subdomain", type: "subdomain", required: true }, { id: "domain", type: "subdomain", required: true },
       // The port Traefik answers HTTPS on; 443 is fine when the user lowered the unprivileged port start.
-      { id: "https_port", type: "port", min: 1 });
+      { id: "https_port", type: "port", min: 1 },
+      // Clean addresses: redirect.sh sends 443 to Traefik's real port, so URLs carry no port.
+      { id: "clean_urls", type: "bool" });
   }
   return f;
 }
@@ -19,7 +21,7 @@ function collect(app, values) {
   const traefik = validateValue({ type: "bool" }, values.traefik === true ? "true" : values.traefik).value === true;
   const fields = [...commonFields(app, traefik), ...(app.fields ?? []),
     ...(app.members ?? []).map((m) => ({ id: m.id, type: "bool" }))];
-  const vars = { app: app.id, acme: values.acme !== false, https_port: 8443, http_port: 8000, port: app.port?.host ?? "",
+  const vars = { app: app.id, acme: values.acme !== false, https_port: 8443, http_port: 8000, clean_urls: false, port: app.port?.host ?? "",
     subdomain: "", domain: "" };
   const errors = [];
   for (const field of fields) {
@@ -27,7 +29,7 @@ function collect(app, values) {
     if (raw === undefined && field.default !== undefined) raw = field.default;
     if (raw === undefined && app.members?.some((m) => m.id === field.id)) raw = app.members.find((m) => m.id === field.id).default ?? true;
     if (typeof raw === "boolean") raw = String(raw);
-    if (raw === undefined && field.id === "https_port") continue;
+    if (raw === undefined && (field.id === "https_port" || field.id === "clean_urls")) continue;
     const r = validateValue(field, raw);
     if (r.ok) {
       if (r.value !== "" || vars[field.id] === undefined) vars[field.id] = r.value;
@@ -54,7 +56,7 @@ function hostname(vars) {
 }
 
 function httpsUrl(vars) {
-  return `https://${hostname(vars)}${Number(vars.https_port) === 443 ? "" : `:${vars.https_port}`}`;
+  return `https://${hostname(vars)}${vars.clean_urls || Number(vars.https_port) === 443 ? "" : `:${vars.https_port}`}`;
 }
 
 function route(app, vars) {

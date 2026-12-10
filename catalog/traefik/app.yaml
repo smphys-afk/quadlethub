@@ -18,6 +18,7 @@ fields:
   - {id: domain, label: DuckDNS name, type: subdomain, required: true, help: "the part before .duckdns.org"}
   - {id: https_port, label: HTTPS port, type: port, min: 1, default: 8443}
   - {id: http_port, label: HTTP port (redirects to HTTPS), type: port, min: 1, default: 8000}
+  - {id: clean_urls, label: "Clean addresses (no :8443): I ran redirect.sh", type: bool, default: false, help: "see the guide, 'Clean addresses'"}
 members: []
 files: []
 hidden: false

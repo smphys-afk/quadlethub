@@ -72,3 +72,12 @@ test("collected values build a package", () => {
   const { values } = collectValues(formModel(hello, {}), { tz: "UTC", port: "9001", mem: "64m", traefik: "" });
   assert.match(buildPackage(hello, values, "#!/bin/bash\n")["hello/units/hello.container"], /^PublishPort=9001:8080$/m);
 });
+
+test("clean addresses box: on Traefik apps and the entry, remembered like the DuckDNS name", () => {
+  const f = formModel(hello, {});
+  assert.equal(byId(f, "clean_urls").type, "bool");
+  assert.equal(byId(f, "clean_urls").show, "traefik");
+  assert.equal(byId(f, "clean_urls").value, false);
+  assert.equal(byId(formModel(hello, { clean_urls: true }), "clean_urls").value, true);
+  assert.equal(byId(formModel(traefikApp, { clean_urls: true }), "clean_urls").value, true);
+});
