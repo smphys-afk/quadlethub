@@ -43,6 +43,16 @@ done < <(node -e 'for(const f of require(process.argv[1]).test_files??[])console
 render() { # <app-id> [extra render-cli flags...]
   local app=$1; shift
   node "$root/tools/render-cli.mjs" --app "$app" --values "$values/$app.json" --out "$work" "$@" >/dev/null
+  # "test_env" in the values: settings for THIS TEST only, added to the rendered main unit (slskd: never
+  # log in to the real Soulseek network with the dummy test account). Users never get them.
+  local svc unit
+  svc=$(sed -n "s/^QH_SERVICE=//p" "$work/$app/quadlethub.env" | tr -d "'")
+  unit="$work/$app/units/$svc.container"
+  while IFS= read -r kv; do
+    [ -n "$kv" ] || continue
+    [ -f "$unit" ] || fail "test_env: no $svc.container in $app"
+    sed -i "/^\[Container\]/a Environment=$kv" "$unit"
+  done < <(node -e 'for(const[k,v]of Object.entries(require(process.argv[1]).test_env??{}))console.log(k+"="+v)' "$values/$app.json")
 }
 
 install() { # <app-id>

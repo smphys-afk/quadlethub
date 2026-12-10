@@ -1,0 +1,3 @@
+# slskd's settings, database and logs. Back this up.
+[Volume]
+VolumeName=slskd-app

@@ -1,0 +1,56 @@
+# slskd: a web client for Soulseek. Search and download by hand in its web page; finished downloads land
+# in your downloads folder.
+[Unit]
+Description=slskd / Soulseek (QuadletHub)
+
+[Container]
+Image=ghcr.io/slskd/slskd:0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
+ContainerName=slskd
+Network=slskd.network
+{{^traefik}}
+PublishPort={{port}}:5030
+{{/traefik}}
+# Runs as YOUR user id (slskd's documented non-root mode), so downloads belong to you. Still rootless.
+UserNS=keep-id
+ReadOnly=true
+Mount=type=tmpfs,destination=/tmp,U=true
+# The .NET single-file bundle unpacks itself into /.net at every start; a read-only image fails with
+# "Failed to create directory [/.net/slskd/]" without this.
+Mount=type=tmpfs,destination=/.net,U=true
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+# /app = slskd's settings, database and logs.
+Volume=slskd-app.volume:/app:U
+Secret=slskd_slsk_username,type=env,target=SLSKD_SLSK_USERNAME
+Secret=slskd_slsk_password,type=env,target=SLSKD_SLSK_PASSWORD
+# The web page login: user "admin", the password setup.sh made (README).
+Environment=SLSKD_USERNAME=admin
+Secret=slskd_web_password,type=env,target=SLSKD_PASSWORD
+Environment=SLSKD_HTTP_PORT=5030
+Environment=SLSKD_NO_HTTPS=true
+# Settings cannot be changed from the web page (an attacker with the login could not reconfigure it).
+Environment=SLSKD_REMOTE_CONFIGURATION=false
+# Unfinished and finished downloads under one mount, so finishing is a rename, not a copy. "z": SELinux
+# (Fedora, RHEL) allows access; elsewhere it does nothing.
+Volume={{downloads_path}}:/downloads:z
+Environment=SLSKD_DOWNLOADS_DIR=/downloads
+Environment=SLSKD_INCOMPLETE_DIR=/downloads/.incomplete
+# slskd refuses to start unless that folder exists; make it at every start, then run slskd as the image does.
+Exec=sh -c 'mkdir -p /downloads/.incomplete && exec ./slskd'
+{{#share_path}}
+# The folder you share, read-only.
+Volume={{share_path}}:/shares/shared:ro,z
+Environment=SLSKD_SHARED_DIR=/shares/shared
+{{/share_path}}
+# Soulseek's listen port 50300 is NOT published: downloads work over outgoing connections, nothing to
+# open on your router (README).
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

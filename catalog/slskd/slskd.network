@@ -1,0 +1,3 @@
+[Network]
+NetworkName=slskd
+# Not internal: Soulseek needs the internet (outgoing only).{{#traefik}} Traefik joins this network and is the only way in.{{/traefik}}

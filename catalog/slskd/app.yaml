@@ -1,0 +1,23 @@
+id: slskd
+name: slskd (Soulseek)
+description: "A web client for the Soulseek file-sharing network: search for single songs or albums and download them into a folder of yours."
+category: Downloads
+upstream: https://github.com/slskd/slskd
+arch: [amd64, arm64]
+service: slskd
+port: {host: 5030, container: 5030, path: /health}
+extra_ports: []
+mem: 512m
+min_ram_mb: 512
+requires_https: false
+health: http
+secrets:
+  - {name: slsk_username, ask: "Soulseek user name (any new name makes an account on first login)"}
+  - {name: slsk_password, ask: "Soulseek password"}
+  - {name: web_password, generate: 32}
+fields:
+  - {id: downloads_path, label: Downloads folder, type: path, required: true, help: "where finished downloads go, e.g. /home/you/Downloads/soulseek; it must exist; files there belong to you"}
+  - {id: share_path, label: Shared folder (optional), type: path, required: false, help: "a folder you share with other Soulseek users, read-only, e.g. your music folder; peers often expect you to share something"}
+members: []
+files: []
+hidden: true

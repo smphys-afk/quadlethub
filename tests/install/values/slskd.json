@@ -1,0 +1,1 @@
+{"tz":"UTC","port":5030,"mem":"512m","subdomain":"soulseek","domain":"test","downloads_path":"/tmp/qh-slskd","test_env":{"SLSKD_NO_CONNECT":"true"}}

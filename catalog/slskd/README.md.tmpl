@@ -1,0 +1,40 @@
+# slskd (Soulseek)
+
+Open {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}} and sign in as **admin** with the password
+setup.sh made:
+
+    podman secret inspect --showsecret slskd_web_password | grep SecretData
+
+Search, pick a result, download. Finished downloads land in `{{downloads_path}}` (unfinished ones in its
+`.incomplete` folder) and belong to you.
+
+Your Soulseek login is the one you gave setup.sh. Soulseek has no sign-up page: a new user name becomes
+an account the first time it logs in. To change it, run `./setup.sh --uninstall --purge`, then
+`./setup.sh` again (your downloads stay).
+
+{{#share_path}}You share `{{share_path}}` with other Soulseek users, read-only.
+{{/share_path}}{{^share_path}}You share nothing. Many Soulseek users only send files to people who share something: get
+this package again from QuadletHub with a Shared folder filled in (your music, for example; it is mounted
+read-only) and run its setup.sh.
+{{/share_path}}
+
+## Why these settings
+
+- Runs as **your own user id** (`UserNS=keep-id`, slskd's documented non-root mode). Read-only image, no
+  capabilities; `/.net` is a small in-memory folder because .NET unpacks itself there at each start.
+- Its settings cannot be changed from the web page (`SLSKD_REMOTE_CONFIGURATION=false`): someone with
+  the web login cannot reconfigure it. Change settings in `slskd.container` and run `./setup.sh` again.
+- Soulseek's listen port (50300) is **not** published: downloads use outgoing connections, nothing to
+  open on your router. Two users who both have closed ports cannot reach each other, so some downloads
+  will not start.
+- The folders are mounted with `z` (SELinux on Fedora, RHEL); use folders just for this, never your
+  whole home folder.
+
+## Data and backup
+
+slskd's settings and database: Podman volume `slskd-app`. Your downloads: `{{downloads_path}}`.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps the settings and logins; your folders are never touched
+    ./setup.sh --uninstall --purge  # also deletes them; your folders are still never touched
