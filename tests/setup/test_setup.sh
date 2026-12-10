@@ -51,6 +51,17 @@ test_uninstall() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd
   # The generated network unit stays "active (exited)" unless stopped; a reinstall after
   # --purge would then skip recreating the network and fail ("network not found").
   ok uninstall-stops-network-unit 'grep -q "^systemctl --user stop.* hello-network.service" "$STUB_LOG"'; }
+new_traefik_case() {   # the Traefik entry itself (acme off, token given by env)
+  new_case; echo '{"tz":"UTC","mem":"128m","domain":"myhome"}' > "$T/values.json"
+  node "$ROOT/tools/render-cli.mjs" --app traefik --values "$T/values.json" --out "$T/pkg" --no-acme >/dev/null || exit 1
+  PKG="$T/pkg/traefik"; export QH_SECRET_traefik_duckdns_token=test-token STUB_ACTIVE=1  # health "active" asks systemctl
+}
+test_traefik_entry_install() { new_traefik_case; rc=$(run); Q="$HOME/.config/quadlethub/traefik"
+  ok traefik-entry '[ "$rc" = 0 ] && [ -f "$Q/traefik.yml" ] && [ -d "$Q/dynamic" ] && grep -q "restart traefik.service" "$STUB_LOG"'
+  ok traefik-token 'grep -q "secret create traefik_duckdns_token" "$STUB_LOG"'; }
+test_traefik_uninstall_keeps_routes() { new_traefik_case; run >/dev/null; Q="$HOME/.config/quadlethub/traefik"
+  echo "# route of another app" > "$Q/dynamic/other.yml"; rc=$(run --uninstall)
+  ok traefik-keeps-routes '[ "$rc" = 0 ] && [ -f "$Q/dynamic/other.yml" ] && [ ! -f "$Q/traefik.yml" ]'; }
 test_unhealthy() { new_case; export STUB_HTTP_CODE=000; rc=$(run)
   ok unhealthy '[ "$rc" = 4 ] && grep -q "journalctl --user -u hello.service" "$T/err"'; }
 

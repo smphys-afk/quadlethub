@@ -76,7 +76,9 @@ function envFile(app, vars) {
     QH_NAME: app.name,
     QH_SERVICE: app.service,
     QH_PORT: vars.traefik ? "" : vars.port,
-    QH_EXTRA_PORTS: (app.extra_ports ?? []).map((p) => `${p.host}/${p.proto ?? "tcp"}`).join(" "),
+    QH_EXTRA_PORTS: [...(app.extra_ports ?? []).map((p) => `${p.host}/${p.proto ?? "tcp"}`),
+      // The Traefik entry's own ports are form values, so setup.sh checks the ones chosen.
+      ...(app.id === "traefik" ? [`${vars.http_port}/tcp`, `${vars.https_port}/tcp`] : [])].join(" "),
     QH_HEALTH: app.health,
     QH_HEALTH_PATH: app.port?.path ?? "/",
     QH_URL: url,

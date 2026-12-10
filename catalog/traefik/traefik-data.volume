@@ -1,0 +1,3 @@
+# Traefik's certificate store (acme.json).
+[Volume]
+VolumeName=traefik-data

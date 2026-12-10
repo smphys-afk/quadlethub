@@ -1,0 +1,23 @@
+id: traefik
+name: Traefik
+description: The one front door for your apps — each gets https://<name>.<you>.duckdns.org with a free wildcard certificate.
+category: Network
+upstream: https://github.com/traefik/traefik
+arch: [amd64, arm64]
+service: traefik
+# Traefik has no web page of its own here (dashboard off); its ports are the form's http_port/https_port.
+port: null
+extra_ports: []
+mem: 128m
+min_ram_mb: 64
+requires_https: false
+health: active
+secrets:
+  - {name: duckdns_token, ask: "DuckDNS token (from duckdns.org, top of the page)"}
+fields:
+  - {id: domain, label: DuckDNS name, type: subdomain, required: true, help: "the part before .duckdns.org"}
+  - {id: https_port, label: HTTPS port, type: port, min: 1, default: 8443}
+  - {id: http_port, label: HTTP port (redirects to HTTPS), type: port, min: 1, default: 8000}
+members: []
+files: []
+hidden: false

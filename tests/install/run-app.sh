@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC1090  # quadlethub.env is rendered at run time
+# shellcheck disable=SC1090,SC1091  # quadlethub.env is rendered at run time
 # Real install test: render one app, install it with setup.sh, probe it, always uninstall.
 # Usage: tests/install/run-app.sh <id> plain|traefik
 # Values come from tests/install/values/<id>.json. In traefik mode the Traefik entry is
@@ -30,7 +30,10 @@ render() { # <app-id> [extra render-cli flags...]
 }
 
 install() { # <app-id>
-  (cd "$work/$1" && QH_NONINTERACTIVE=1 ./setup.sh --yes)
+  # Secrets the user would type (e.g. the DuckDNS token) get a dummy value: tests run with ACME off.
+  (cd "$work/$1" && . ./quadlethub.env &&
+    for s in $QH_SECRETS_ASK; do export "QH_SECRET_$s=qh-test-dummy"; done &&
+    QH_NONINTERACTIVE=1 ./setup.sh --yes)
 }
 
 containers() { # <app-id> -> container names from its units

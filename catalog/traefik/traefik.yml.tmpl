@@ -1,0 +1,54 @@
+# Traefik static configuration, written by QuadletHub.
+# After editing it: systemctl --user restart traefik. Files in dynamic/ (one per app) reload by themselves.
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+api:
+  dashboard: false
+
+log:
+  level: INFO
+
+entryPoints:
+  web:
+    address: ":8000"
+    http:
+      redirections:
+        entryPoint:
+          to: ":{{https_port}}"
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":8443"
+    asDefault: true
+    # Large uploads (photos, videos) can take longer than Traefik's 60 s default.
+    transport:
+      respondingTimeouts:
+        readTimeout: "30m"
+{{#acme}}
+    http:
+      tls:
+        certResolver: duckdns
+        # Wildcard only: DuckDNS holds one TXT record at a time, so asking for the bare name too fails.
+        domains:
+          - main: "*.{{domain}}.duckdns.org"
+{{/acme}}
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+{{#acme}}
+
+certificatesResolvers:
+  duckdns:
+    acme:
+      storage: /data/acme.json
+      dnsChallenge:
+        provider: duckdns
+        # Check the TXT record against public resolvers, not your router's.
+        resolvers:
+          - "1.1.1.1:53"
+          - "9.9.9.9:53"
+{{/acme}}

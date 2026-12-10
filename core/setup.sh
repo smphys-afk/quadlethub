@@ -69,7 +69,14 @@ if [ "$uninstall" = 1 ]; then
     case "$f" in *.volume) vols+=("${named:-systemd-$base}") ;; *) nets+=("${named:-systemd-$base}") ;; esac
   done
   had_dropin=0; [ -f "$dropin" ] && had_dropin=1
-  rm -rf "$units_dir" "$app_config"
+  if [ "$QH_APP" = traefik ]; then
+    # dynamic/ holds the routes of the apps still installed behind Traefik: keep it, so a
+    # reinstalled Traefik serves them again. Remove only the files this download installed.
+    rm -rf "$units_dir"
+    for f in "$here"/config/*; do [ -e "$f" ] && rm -f "$app_config/$(basename "$f")"; done
+  else
+    rm -rf "$units_dir" "$app_config"
+  fi
   rm -f "$dropin" "$route" "$manifest"
   systemctl --user daemon-reload
   [ "$had_dropin" = 1 ] && systemctl --user restart traefik.service || true
@@ -203,6 +210,8 @@ for pr in "${pairs[@]}"; do
 done
 mkdir -p "$(dirname "$manifest")"
 cp "$here/quadlethub.env" "$manifest"
+# Traefik mounts dynamic/ (one route file per app); it must exist before the first start.
+[ "$QH_APP" = traefik ] && mkdir -p "$qh/traefik/dynamic"
 
 say "Starting $QH_NAME"
 systemctl --user daemon-reload

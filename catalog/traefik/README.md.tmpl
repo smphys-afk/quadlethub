@@ -1,0 +1,23 @@
+# Traefik for QuadletHub
+
+Traefik is the front door for your other QuadletHub apps. Install it first, then tick
+"Behind Traefik" when you download an app: it will answer at `https://<app>.{{domain}}.duckdns.org:{{https_port}}`.
+
+## Before you run setup.sh
+
+1. Sign in at https://www.duckdns.org, create the name **{{domain}}** and point it at this machine's
+   address (your LAN address is fine for home use).
+2. Copy the token shown at the top of the DuckDNS page; setup.sh asks for it once and stores it as
+   the Podman secret `traefik_duckdns_token`.
+
+## Install
+
+    ./setup.sh
+
+Ports: HTTP {{http_port}} (redirects to HTTPS), HTTPS {{https_port}}.
+The first certificate can take a minute or two; until then browsers show Traefik's default certificate.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps certificates, the token and other apps' routes
+    ./setup.sh --uninstall --purge  # also deletes the certificate store and the token

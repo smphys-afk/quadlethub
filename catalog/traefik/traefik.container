@@ -1,0 +1,40 @@
+# Traefik: the one reverse proxy in front of your QuadletHub apps.
+# Every app installed "behind Traefik" adds a drop-in (traefik.container.d/<app>.conf) that joins
+# Traefik to that app's own network, so apps publish no ports and only Traefik is reachable.
+[Unit]
+Description=Traefik (QuadletHub)
+
+[Container]
+Image=docker.io/library/traefik:v3.8.1@sha256:e7db1d52872c35deece0a5094549bd49ff8f63f940b88b92b9fc6a48a80c729a
+ContainerName=traefik
+# Rootless Podman cannot bind ports below 1024 (unless you lower net.ipv4.ip_unprivileged_port_start),
+# so Traefik listens on 8000/8443 inside and you pick the host ports in the form.
+PublishPort={{http_port}}:8000
+PublishPort={{https_port}}:8443
+Network=traefik.network
+User=65532:65532
+ReadOnly=true
+Tmpfs=/tmp
+# crun cannot create a secret's mount point in a read-only root filesystem: give secrets their own writable dir.
+Tmpfs=/run/secrets
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+# Static config + one route file per app, written by setup.sh. ":z" (shared label) and not ":Z" so files
+# setup.sh adds to dynamic/ later stay readable without a relabel.
+Volume=%h/.config/quadlethub/traefik/traefik.yml:/etc/traefik/traefik.yml:ro,z
+Volume=%h/.config/quadlethub/traefik/dynamic:/etc/traefik/dynamic:ro,z
+# Certificate store (acme.json). :U chowns it to the container user.
+Volume=traefik-data.volume:/data:U
+# DuckDNS token for the DNS challenge: a Podman secret, asked once by setup.sh, never written to disk by it.
+Secret=traefik_duckdns_token,type=mount,uid=65532,gid=65532,mode=0400
+Environment=DUCKDNS_TOKEN_FILE=/run/secrets/traefik_duckdns_token
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
