@@ -1,14 +1,25 @@
 # Traefik for QuadletHub
 
 Traefik is the front door for your other QuadletHub apps. Install it first, then tick
-"Behind Traefik" when you download an app: it will answer at `https://<app>.{{domain}}.duckdns.org:{{https_port}}`.
+"Use Traefik" when you download an app: it will answer at `https://<app>.{{base_domain}}:{{https_port}}`.
 
 ## Before you run setup.sh
 
+{{#duckdns}}
 1. Sign in at https://www.duckdns.org, create the name **{{domain}}** and point it at this machine's
    address (your LAN address is fine for home use).
 2. Copy the token shown at the top of the DuckDNS page; setup.sh asks for it once and stores it as
    the Podman secret `traefik_duckdns_token`.
+{{/duckdns}}
+{{#cloudflare}}
+1. In Cloudflare's DNS page for your domain, add one record: type **A**, name `*.{{domain}}`
+   (Cloudflare shortens it to the part before your domain), content = this machine's address
+   (your LAN address is fine for home use), proxy **off** (grey cloud, "DNS only").
+2. Create an API token (My Profile, API Tokens, Create Token, "Create Custom Token"):
+   permissions **Zone / Zone / Read** and **Zone / DNS / Edit**, zone resources: only this domain.
+   setup.sh asks for it once and stores it as the Podman secret `traefik_cloudflare_token`.
+   Traefik uses it only to add and remove the TXT record that proves the domain is yours.
+{{/cloudflare}}
 
 ## Install
 

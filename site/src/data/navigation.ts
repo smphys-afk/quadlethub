@@ -16,7 +16,7 @@ export const docsNav: NavItem[] = [
   { label: '2. Install Podman 5', href: '/docs/install-podman' },
   { label: '3. Rootless basics', href: '/docs/rootless-basics' },
   { label: '4. Moving off Docker', href: '/docs/moving-off-docker' },
-  { label: '5. Traefik and DuckDNS', href: '/docs/traefik-duckdns' },
+  { label: '5. Traefik and HTTPS names', href: '/docs/traefik-duckdns' },
   { label: '6. Updates and backups', href: '/docs/updates-and-backups' },
   { label: '7. Troubleshooting', href: '/docs/troubleshooting' },
 ];

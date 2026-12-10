@@ -9,7 +9,7 @@ export const ARCHES = ["amd64", "arm64"];
 const KEYS = ["id", "name", "description", "category", "upstream", "arch", "service", "port", "extra_ports", "mem",
   "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden", "backup"];
 const OPTIONAL_KEYS = ["backup"];
-const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "clean_urls", "public_url", "public_host"];
+const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "clean_urls", "public_url", "public_host", "base_domain", "cloudflare", "duckdns", "dns_provider"];
 const IMAGE = /^Image=[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)*:[^\s@]+@sha256:[0-9a-f]{64}$/;
 
 export async function loadCatalog(dir) {
@@ -127,6 +127,7 @@ export function validateApp(app, all) {
     if (!s.generate === !s.ask) errors.push(`secret '${s.name}' needs exactly one of generate or ask`);
     if (s.charset !== undefined && !["alnum", "hex"].includes(s.charset)) errors.push(`secret '${s.name}': charset must be alnum or hex`);
     if (s.optional && !s.ask) errors.push(`secret '${s.name}': only asked secrets can be optional`);
+    if (s.when !== undefined && !/^[a-z0-9_]+$/.test(s.when)) errors.push(`secret '${s.name}': when must name a value`);
   }
 
   errors.push(...backupErrors(app));

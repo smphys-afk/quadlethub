@@ -172,3 +172,20 @@ test("backup info in the manifest: volumes (minus skipped) and dumps", () => {
   assert.equal(env(f, "QH_VOLUMES"), "'hello-data'");
   assert.equal(env(f, "QH_BACKUP_DUMPS"), "'hello.sqlite|hello|cat /data/db.sqlite'");
 });
+
+test("own domain: app route, URL and base_domain use it, with the Cloudflare resolver", () => {
+  const f = buildPackage(hello, { ...base, traefik: true, subdomain: "hi", domain: "home.example.com" }, SETUP);
+  const route = f["hello/traefik/dynamic/hello.yml"];
+  assert.match(route, /Host\(`hi\.home\.example\.com`\)/);
+  assert.match(route, /certResolver: cloudflare/);
+  assert.equal(env(f, "QH_URL"), "'https://hi.home.example.com:8443'");
+  assert.equal(env(f, "QH_HOSTNAME"), "'hi.home.example.com'");
+});
+
+test("secrets with when: only asked or made when that value is on", async () => {
+  const app = { ...hello, secrets: [...(hello.secrets ?? []), { name: "only_a", ask: "A?", when: "cloudflare" }] };
+  const duck = buildPackage(app, { ...base, traefik: true, subdomain: "hi", domain: "myhome" }, SETUP);
+  const cf = buildPackage(app, { ...base, traefik: true, subdomain: "hi", domain: "home.example.com" }, SETUP);
+  assert.doesNotMatch(env(duck, "QH_SECRETS_ASK"), /hello_only_a/);
+  assert.match(env(cf, "QH_SECRETS_ASK"), /hello_only_a/);
+});

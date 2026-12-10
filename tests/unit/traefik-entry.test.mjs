@@ -54,3 +54,35 @@ test("clean_urls: HTTP redirects to :443 (the redirect sends 443 on to Traefik)"
   assert.match(pkg({ clean_urls: true })["traefik/config/traefik.yml"], /to: ":443"/);
   assert.match(pkg({})["traefik/config/traefik.yml"], /to: ":8443"/);
 });
+
+// Own domain: a full name (with a dot) in the domain field means a domain on Cloudflare.
+test("own domain: Cloudflare DNS challenge for *.<domain>, token as a mounted secret", () => {
+  const files = pkg({ acme: true, domain: "Home.Example.COM" });
+  const yml = files["traefik/config/traefik.yml"];
+  assert.match(yml, /provider: cloudflare/);
+  assert.match(yml, /certResolver: cloudflare/);
+  assert.match(yml, /main: "\*\.home\.example\.com"/);
+  assert.doesNotMatch(yml, /duckdns/);
+  const unit = files["traefik/units/traefik.container"];
+  assert.match(unit, /^Secret=traefik_cloudflare_token,type=mount,uid=65532,gid=65532,mode=0400$/m);
+  assert.match(unit, /^Environment=CF_DNS_API_TOKEN_FILE=\/run\/secrets\/traefik_cloudflare_token$/m);
+  assert.doesNotMatch(unit, /duckdns/i);
+  assert.match(files["traefik/quadlethub.env"], /^QH_SECRETS_ASK='traefik_cloudflare_token'$/m);
+  assert.match(files["traefik/README.md"], /Cloudflare/);
+  assert.doesNotMatch(files["traefik/README.md"], /duckdns\.org/);
+});
+
+test("DuckDNS stays the default: no Cloudflare bits, and a pasted myhome.duckdns.org is the DuckDNS name", () => {
+  for (const domain of ["myhome", "myhome.duckdns.org"]) {
+    const files = pkg({ acme: true, domain });
+    assert.doesNotMatch(files["traefik/units/traefik.container"], /cloudflare/i);
+    assert.match(files["traefik/config/traefik.yml"], /main: "\*\.myhome\.duckdns\.org"/);
+    assert.match(files["traefik/quadlethub.env"], /^QH_SECRETS_ASK='traefik_duckdns_token'$/m);
+  }
+});
+
+test("own domain: refuses names that are not domains", () => {
+  for (const domain of ["home..example.com", "-x.example.com", "home.example.com/x", "home example.com", ".example.com"]) {
+    assert.throws(() => pkg({ domain }), /domain/, domain);
+  }
+});

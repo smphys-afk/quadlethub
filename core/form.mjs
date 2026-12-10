@@ -29,12 +29,12 @@ export function formModel(app, saved = {}) {
   if (!isEntry && app.port) {
     const forced = Boolean(app.requires_https);
     common.push(
-      { id: "traefik", label: "Use Traefik (HTTPS with your DuckDNS name)", type: "bool", value: forced, disabled: forced,
+      { id: "traefik", label: "Use Traefik (HTTPS with your domain)", type: "bool", value: forced, disabled: forced,
         ...(forced ? { note: HTTPS_NOTE } : {}) },
       { id: "subdomain", label: "Subdomain", type: "subdomain", required: true, value: app.id, show: "traefik",
-        help: "the app's name in https://<subdomain>.<DuckDNS name>.duckdns.org" },
-      { id: "domain", label: "DuckDNS name", type: "subdomain", required: true, value: saved.domain || "", show: "traefik",
-        help: "the part before .duckdns.org, as set up in the Traefik entry" },
+        help: "the app's name in https://<subdomain>.<your domain>" },
+      { id: "domain", label: "Domain", type: "domain", required: true, value: saved.domain || "", show: "traefik",
+        help: "as in the Traefik entry: your DuckDNS name (myhome) or own domain (home.example.com)" },
       { id: "https_port", label: "Traefik HTTPS port", type: "port", min: 1, value: "8443", show: "traefik",
         help: "the HTTPS port you chose for Traefik" },
       { id: "clean_urls", label: "Clean addresses (no :8443): I ran redirect.sh", type: "bool", value: Boolean(saved.clean_urls),
@@ -52,7 +52,7 @@ export function formModel(app, saved = {}) {
   return fields;
 }
 
-// Values the form remembers between apps (the DuckDNS name, the clean-addresses choice).
+// Values the form remembers between apps (the domain, the clean-addresses choice).
 function savedFor(saved, id) {
   return id === "domain" ? saved.domain : id === "clean_urls" ? saved.clean_urls : undefined;
 }

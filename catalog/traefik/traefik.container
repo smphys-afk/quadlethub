@@ -27,9 +27,15 @@ Volume=%h/.config/quadlethub/traefik/traefik.yml:/etc/traefik/traefik.yml:ro,z
 Volume=%h/.config/quadlethub/traefik/dynamic:/etc/traefik/dynamic:ro,z
 # Certificate store (acme.json). :U chowns it to the container user.
 Volume=traefik-data.volume:/data:U
-# DuckDNS token for the DNS challenge: a Podman secret, asked once by setup.sh, never written to disk by it.
+# Token for the DNS challenge: a Podman secret, asked once by setup.sh, never written to disk by it.
+{{#duckdns}}
 Secret=traefik_duckdns_token,type=mount,uid=65532,gid=65532,mode=0400
 Environment=DUCKDNS_TOKEN_FILE=/run/secrets/traefik_duckdns_token
+{{/duckdns}}
+{{#cloudflare}}
+Secret=traefik_cloudflare_token,type=mount,uid=65532,gid=65532,mode=0400
+Environment=CF_DNS_API_TOKEN_FILE=/run/secrets/traefik_cloudflare_token
+{{/cloudflare}}
 
 [Service]
 Restart=on-failure

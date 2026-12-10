@@ -6,7 +6,7 @@ catalog folder. The draft is a starting point for hand work, never ready as is: 
   tools/export-draft --source DIR --map FILE --app ID --units name[,name...] --out catalog/ID
 
 --map is a private TSV of `<literal>\\t<replacement>` lines applied first (e.g. a real domain ->
-{{subdomain}}.{{domain}}.duckdns.org). Keep it outside the repo. Nothing is written outside --out,
+{{subdomain}}.{{base_domain}}). Keep it outside the repo. Nothing is written outside --out,
 and --out must not exist yet.
 """
 import argparse

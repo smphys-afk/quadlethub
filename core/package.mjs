@@ -8,7 +8,7 @@ export function commonFields(app, traefik) {
   const f = [{ id: "tz", type: "tz", required: true }, { id: "mem", type: "mem", required: true }, { id: "traefik", type: "bool" }];
   if (app.port && !traefik) f.push({ id: "port", type: "port", required: true });
   if (traefik) {
-    f.push({ id: "subdomain", type: "subdomain", required: true }, { id: "domain", type: "subdomain", required: true },
+    f.push({ id: "subdomain", type: "subdomain", required: true }, { id: "domain", type: "domain", required: true },
       // The port Traefik answers HTTPS on; 443 is fine when the user lowered the unprivileged port start.
       { id: "https_port", type: "port", min: 1 },
       // Clean addresses: redirect.sh sends 443 to Traefik's real port, so URLs carry no port.
@@ -36,13 +36,18 @@ function collect(app, values) {
     } else errors.push(`${field.id}: ${r.error}`);
   }
   if (errors.length) throw new RenderError(`invalid values:\n${errors.join("\n")}`);
+  // Where names live: a DuckDNS name, or your own domain (it has a dot) whose DNS is on Cloudflare.
+  vars.cloudflare = vars.domain.includes(".");
+  vars.duckdns = Boolean(vars.domain) && !vars.cloudflare;
+  vars.dns_provider = vars.cloudflare ? "cloudflare" : "duckdns";
+  vars.base_domain = vars.cloudflare ? vars.domain : vars.domain ? `${vars.domain}.duckdns.org` : "";
   if (app.requires_https && !vars.traefik) {
     throw new RenderError(`${app.name} needs HTTPS (browsers require it for its logins), so it must run behind Traefik`);
   }
   // The exact origin the browser will show (no ":443"), for apps that bind passkeys or links to it.
   vars.public_url = vars.traefik ? httpsUrl(vars) : "";
   vars.public_host = vars.public_url.replace(/^https:\/\//, "");
-  // Pod members with a web page of their own: behind Traefik each answers at <member>.<domain>.duckdns.org.
+  // Pod members with a web page of their own: behind Traefik each answers at <member>.<base_domain>.
   for (const m of app.members ?? []) {
     if (m.port) vars[`${m.id}_url`] = vars.traefik ? httpsUrl({ ...vars, subdomain: m.id }) : "";
   }
@@ -52,7 +57,7 @@ function collect(app, values) {
 const q = (v) => `'${String(v).replace(/'/g, "'\\''")}'`;
 
 function hostname(vars) {
-  return `${vars.subdomain}.${vars.domain}.duckdns.org`;
+  return `${vars.subdomain}.${vars.base_domain}`;
 }
 
 function httpsUrl(vars) {
@@ -60,7 +65,7 @@ function httpsUrl(vars) {
 }
 
 function route(app, vars) {
-  const tls = vars.acme ? "\n        certResolver: duckdns" : " {}";
+  const tls = vars.acme ? `\n        certResolver: ${vars.dns_provider}` : " {}";
   // The app itself, then each checked pod member with a web page of its own (same pod, its own port).
   const entries = [{ name: app.id, host: hostname(vars), port: app.port.container },
     ...(app.members ?? []).filter((m) => m.port && vars[m.id])
@@ -88,8 +93,10 @@ function envFile(app, vars, out = {}) {
   const skip = new Set(app.backup?.skip ?? []);
   const volumes = Object.entries(out).filter(([n]) => n.endsWith(".volume"))
     .map(([, body]) => /^VolumeName=(.+)$/m.exec(body)?.[1].trim()).filter((v) => v && !skip.has(v));
-  const gen = (app.secrets ?? []).filter((s) => s.generate);
-  const ask = (app.secrets ?? []).filter((s) => s.ask);
+  // A secret with "when" belongs to this download only when that value is on (e.g. the Cloudflare token).
+  const secrets = (app.secrets ?? []).filter((s) => !s.when || vars[s.when]);
+  const gen = secrets.filter((s) => s.generate);
+  const ask = secrets.filter((s) => s.ask);
   const sname = (s) => `${app.id}_${s.name}`;
   let url = "";
   if (vars.traefik && app.port) url = httpsUrl(vars);

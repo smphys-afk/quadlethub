@@ -38,7 +38,7 @@ class ExportTest(unittest.TestCase):
         self.assertIn("{{^traefik}}\nPublishPort={{port}}:8080\n{{/traefik}}", c)
         self.assertIn("PodmanArgs=--memory={{mem}} --pids-limit=100", c)
         self.assertNotIn("newt-net", c)
-        self.assertIn("Environment=BASE_URL=https://{{subdomain}}.{{domain}}.duckdns.org", c)
+        self.assertIn("Environment=BASE_URL=https://{{subdomain}}.{{base_domain}}", c)
         self.assertIn("Volume={{media_path}}:/media:ro", c)
 
     def test_static_config_becomes_todo(self):

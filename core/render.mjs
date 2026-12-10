@@ -123,6 +123,20 @@ export function validateValue(field, raw) {
       if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(s)) return fail("may only use letters, digits and '-'");
       return { ok: true, value: s };
     }
+    // A DuckDNS name ("myhome", also pasted as myhome.duckdns.org) or your own domain on Cloudflare
+    // ("home.example.com"): a dot means your own domain.
+    case "domain": {
+      let s = v.toLowerCase().replace(/\.$/, "");
+      const duck = s.endsWith(".duckdns.org");
+      if (duck) s = s.slice(0, -".duckdns.org".length);
+      const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+      const labels = s.split(".");
+      if ((duck && labels.length !== 1) || s.length > 200 || labels.some((l) => !label.test(l))
+        || (labels.length > 1 && !/^[a-z][a-z0-9-]*$/.test(labels.at(-1)))) {
+        return fail("must be a DuckDNS name (myhome) or your own domain (home.example.com)");
+      }
+      return { ok: true, value: s };
+    }
     case "email":
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return fail("is not an email address");
       return { ok: true, value: v };

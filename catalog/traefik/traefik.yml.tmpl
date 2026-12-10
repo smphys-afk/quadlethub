@@ -29,10 +29,10 @@ entryPoints:
 {{#acme}}
     http:
       tls:
-        certResolver: duckdns
+        certResolver: {{dns_provider}}
         # Wildcard only: DuckDNS holds one TXT record at a time, so asking for the bare name too fails.
         domains:
-          - main: "*.{{domain}}.duckdns.org"
+          - main: "*.{{base_domain}}"
 {{/acme}}
 
 providers:
@@ -42,11 +42,11 @@ providers:
 {{#acme}}
 
 certificatesResolvers:
-  duckdns:
+  {{dns_provider}}:
     acme:
       storage: /data/acme.json
       dnsChallenge:
-        provider: duckdns
+        provider: {{dns_provider}}
         # Check the TXT record against public resolvers, not your router's.
         resolvers:
           - "1.1.1.1:53"

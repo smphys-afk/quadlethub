@@ -24,7 +24,7 @@ Environment=TZ={{tz}}
 Volume=forgejo-data.volume:/var/lib/gitea:U
 # Settings: written into app.ini at every start, so a new QuadletHub download applies them.
 {{#traefik}}
-Environment=FORGEJO__server__DOMAIN={{subdomain}}.{{domain}}.duckdns.org
+Environment=FORGEJO__server__DOMAIN={{subdomain}}.{{base_domain}}
 Environment=FORGEJO__server__ROOT_URL={{public_url}}/
 {{/traefik}}
 {{^traefik}}

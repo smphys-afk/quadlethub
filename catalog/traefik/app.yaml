@@ -1,6 +1,6 @@
 id: traefik
 name: Traefik
-description: The one front door for your apps — each gets https://<name>.<you>.duckdns.org with a free wildcard certificate.
+description: The one front door for your apps — each gets https://<name>.<your domain> with a free wildcard certificate (DuckDNS, or your own domain on Cloudflare).
 category: Network
 upstream: https://github.com/traefik/traefik
 arch: [amd64, arm64]
@@ -13,9 +13,10 @@ min_ram_mb: 64
 requires_https: false
 health: active
 secrets:
-  - {name: duckdns_token, ask: "DuckDNS token (from duckdns.org, top of the page)"}
+  - {name: duckdns_token, ask: "DuckDNS token (from duckdns.org, top of the page)", when: duckdns}
+  - {name: cloudflare_token, ask: "Cloudflare API token (Zone Read + DNS Edit, this zone only)", when: cloudflare}
 fields:
-  - {id: domain, label: DuckDNS name, type: subdomain, required: true, help: "the part before .duckdns.org"}
+  - {id: domain, label: Domain, type: domain, required: true, help: "your DuckDNS name (myhome, free) or your own domain on Cloudflare (home.example.com)"}
   - {id: https_port, label: HTTPS port, type: port, min: 1, default: 8443}
   - {id: http_port, label: HTTP port (redirects to HTTPS), type: port, min: 1, default: 8000}
   - {id: clean_urls, label: "Clean addresses (no :8443): I ran redirect.sh", type: bool, default: false, help: "see the guide, 'Clean addresses'"}

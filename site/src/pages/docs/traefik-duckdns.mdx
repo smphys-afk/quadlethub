@@ -1,6 +1,6 @@
 ---
 layout: ../../layouts/DocsLayout.astro
-title: Traefik and DuckDNS
+title: Traefik and HTTPS names
 description: Give every app an https address with a free DuckDNS name and one wildcard certificate.
 ---
 
@@ -23,9 +23,24 @@ A home-network address means the names only work at home (or over a VPN to home)
 to the internet. The certificate still works: Traefik proves it owns the name through DuckDNS, not by
 being reachable.
 
+### Or: your own domain on Cloudflare
+
+If you own a domain whose DNS is on Cloudflare, enter a full name such as `home.example.com` instead of
+a DuckDNS name; your apps are then `<app>.home.example.com`. DuckDNS stays the free default; an own
+domain does not depend on DuckDNS being up.
+
+1. In Cloudflare's **DNS** page for the domain, add a record: type **A**, name `*.home`, content = this
+   machine's home-network address, proxy **off** (grey cloud, "DNS only").
+2. Create an API token: **My Profile → API Tokens → Create Token → Create Custom Token**, with the
+   permissions **Zone / Zone / Read** and **Zone / DNS / Edit**, and zone resources set to this domain
+   only. `setup.sh` asks for it once and keeps it as a Podman secret.
+
+As with DuckDNS, nothing is opened to the internet: the certificate comes from a TXT record Traefik
+adds with the token.
+
 ## 2. Install the Traefik entry
 
-Open [Apps](/quadlethub/apps), pick **Traefik**, enter your DuckDNS name, download and run:
+Open [Apps](/quadlethub/apps), pick **Traefik**, enter your DuckDNS name (or own domain), download and run:
 
 ```bash
 unzip traefik.zip && cd traefik && ./setup.sh
@@ -37,8 +52,8 @@ a minute or two.
 
 ## 3. Install apps with Traefik
 
-On each app's page, tick **Use Traefik (HTTPS with your DuckDNS name)** and enter the same DuckDNS
-name. The app's address is shown when `setup.sh` finishes.
+On each app's page, tick **Use Traefik (HTTPS with your domain)** and enter the same DuckDNS
+name or domain. The app's address is shown when `setup.sh` finishes.
 
 To move an app you already installed without Traefik: download it again with the box ticked and run
 its `./setup.sh`. Your data and passwords are kept, and the old port is closed: the app is now only
