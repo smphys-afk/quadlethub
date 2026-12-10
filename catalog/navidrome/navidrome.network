@@ -1,0 +1,7 @@
+[Network]
+NetworkName=navidrome
+{{#traefik}}
+# No route out: Navidrome needs no internet (external services and plugins off).
+# Traefik joins this network; Traefik is the only way in.
+Internal=true
+{{/traefik}}

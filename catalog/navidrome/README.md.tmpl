@@ -1,0 +1,37 @@
+# Navidrome
+
+Navidrome answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+It plays the music in `{{music_path}}`, which it can read but never change.
+
+## First login
+
+The first person to open the page creates the **admin** account, so open it right after installing.
+Then add the family as users (Settings → Users). Phone apps: any Subsonic client (Symfonium, Tempo,
+DSub, ...), server address as above, the same user name and password.
+
+## Adding music
+
+Copy files into `{{music_path}}`; Navidrome notices new files within minutes (and rescans every 6 hours).
+Tag your files well (artist, album, track number): Navidrome shows what the tags say.
+Files must be readable by everyone: `chmod -R a+rX "{{music_path}}"`.
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only filesystem, no capabilities.
+- Your music is mounted read-only. The `z` option lets SELinux (Fedora, RHEL) allow the read: it
+  labels the folder for containers once. Pick the music folder itself, **never your whole home folder**
+  (that would relabel everything in it, including your SSH keys).
+- No calls to the internet (Last.fm, Deezer, ListenBrainz, plugins off).{{#traefik}} Its network has no route out at all; Traefik is the only way in.{{/traefik}}
+- Share links are off, so nothing is published by accident.
+- Header login (`ND_EXTAUTH_TRUSTEDSOURCES`) stays off: it would let anyone who can send a
+  `Remote-User` header log in without a password.
+
+## Data and backup
+
+Your music stays where it is. Navidrome's own data (users, playlists, play counts) is in the Podman
+volume `navidrome-data`.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps navidrome-data; your music is never touched
+    ./setup.sh --uninstall --purge  # also deletes navidrome-data; your music is still never touched

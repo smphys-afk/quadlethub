@@ -1,0 +1,3 @@
+# Navidrome's database (users, playlists, play counts), artwork and transcoding caches. Back this up.
+[Volume]
+VolumeName=navidrome-data

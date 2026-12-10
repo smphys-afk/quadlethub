@@ -1,0 +1,50 @@
+# Navidrome: your own music streaming server. Its web player works in any browser, and phone apps
+# that speak the Subsonic API (Symfonium, DSub, Tempo, ...) connect to it. Its own accounts.
+[Unit]
+Description=Navidrome (QuadletHub)
+
+[Container]
+Image=docker.io/deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
+ContainerName=navidrome
+Network=navidrome.network
+{{^traefik}}
+PublishPort={{port}}:4533
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+# Database, artwork and transcoding caches. :U chowns it to the container user.
+Volume=navidrome-data.volume:/data:U
+# Your music, READ-ONLY, never :U: nothing ever re-owns or changes your files. The files must be readable
+# by everyone (folders 0755, files 0644). "z" lets SELinux (Fedora, RHEL) allow the read; elsewhere it does nothing.
+Volume={{music_path}}:/music:ro,z
+Environment=ND_MUSICFOLDER=/music
+Environment=ND_DATAFOLDER=/data
+Environment=ND_PORT=4533
+# No calls to the internet: insights, Last.fm, Deezer, ListenBrainz and the online login backgrounds
+# all off in one switch; plugins off too (they could reach out). Artwork comes from the files only.
+Environment=ND_ENABLEEXTERNALSERVICES=false
+Environment=ND_PLUGINS_ENABLED=false
+# Public share links off (nothing published by accident); enable later if wanted.
+Environment=ND_ENABLESHARING=false
+# The watcher picks up files you copy in; a full rescan every 6 hours catches anything it missed.
+Environment="ND_SCANNER_SCHEDULE=@every 6h"
+# ND_EXTAUTH_TRUSTEDSOURCES is deliberately NOT set. It would give real client addresses in the logs,
+# but the same setting turns on password-free login by the "Remote-User" header (tested: it let a
+# request in as admin). Logs show Traefik's address instead; that is the price.
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:4533/ping
+HealthInterval=30s
+HealthStartPeriod=60s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

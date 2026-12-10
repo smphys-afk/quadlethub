@@ -1,0 +1,19 @@
+id: navidrome
+name: Navidrome
+description: Stream your own music collection to any browser or Subsonic phone app.
+category: Media
+upstream: https://github.com/navidrome/navidrome
+arch: [amd64, arm64]
+service: navidrome
+port: {host: 4533, container: 4533, path: /ping}
+extra_ports: []
+mem: 512m
+min_ram_mb: 256
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: music_path, label: Music folder, type: path, required: true, help: "the folder with your music, e.g. /home/you/Music; mounted read-only"}
+members: []
+files: []
+hidden: true
