@@ -1,15 +1,80 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Updates and backups
-description: Keeping apps current and their data safe.
+description: Update an app, remove it, and back up its data.
 ---
 
-Keeping apps current and their data safe.
+## Updating an app
 
-This chapter will cover:
+Every image is pinned to an exact version, so nothing changes behind your back. QuadletHub updates
+the pins when new versions pass its tests. To take an update, download the app again from its page
+(with the same choices as before) and run its setup script:
 
-- Updating: change the image tag, `systemctl --user daemon-reload`, restart.
-- Uninstalling with and without `--purge`.
-- Backing up Podman volumes.
+```bash
+unzip -o jellyfin.zip && cd jellyfin && ./setup.sh
+```
 
-> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.
+`setup.sh` downloads the new image first, then replaces the Quadlet files and restarts the app. Your
+data and passwords are kept. If you edited an installed file by hand, it lists those files and asks
+before replacing them (a `.bak-<time>` copy of each is kept); `./setup.sh --yes` replaces them without
+asking.
+
+Read the app's own release notes before big version jumps; some apps change their data on the first
+start of a new version, and there is no way back without a backup.
+
+### Changing a version by hand
+
+To pin a different version yourself, edit the `Image=` line in the app's file under
+`~/.config/containers/systemd/<app>/`, then:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user restart jellyfin
+```
+
+The next QuadletHub update will notice the edited file and ask before replacing it.
+
+## Removing an app
+
+Run these in the folder you unpacked the app into:
+
+```bash
+./setup.sh --uninstall
+```
+
+stops and removes the app, but keeps its volumes and passwords: installing it again brings everything
+back.
+
+```bash
+./setup.sh --uninstall --purge
+```
+
+also deletes its volumes, networks and passwords. Folders of yours that an app used (music, photos,
+downloads, backups) are never touched.
+
+## Backing up
+
+What to keep, for each app:
+
+- **Its volumes**: listed in the app's README under "Data and backup", and with
+  `podman volume ls`.
+- **Its passwords and keys**: Podman secrets. Save them in your password manager
+  (`podman secret ls`, then `podman secret inspect --showsecret <name>`), or let `setup.sh --kdbx`
+  store them in KeePassXC when you install.
+
+To copy a volume to a file, stop the app so the data is consistent, export, and start it again:
+
+```bash
+systemctl --user stop vaultwarden
+podman volume export vaultwarden-data --output vaultwarden-data.tar
+systemctl --user start vaultwarden
+```
+
+To restore, follow step 3 of [Moving off Docker](/quadlethub/docs/moving-off-docker#3-load-it-into-the-podman-volume)
+with your tar file.
+
+Apps with a PostgreSQL database (Immich, Nextcloud, Infisical) are safer to back up with a database
+dump; each README shows the command.
+
+Store backups on another disk or machine. The **restic REST server** app is a backup target for
+restic on your other machines.

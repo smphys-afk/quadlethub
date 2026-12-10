@@ -1,16 +1,79 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Install Podman 5
-description: How to get Podman 5 or newer on your distribution.
+description: How to get Podman 5 or newer on Fedora, Debian 13, Ubuntu 26.04 and Raspberry Pi OS.
 ---
 
-How to get Podman 5 or newer on your distribution.
+QuadletHub needs **Podman 5.0 or newer**: Quadlets, the files that turn a container into a systemd
+service, matured in Podman 5. Find your distribution below, install, then run the
+[check script](/quadlethub/docs/getting-started#step-1-check-your-machine) again.
 
-This chapter will cover:
+## Fedora
 
-- Fedora: Podman 5 is in the normal repositories.
-- Debian 13 (trixie) and Raspberry Pi OS on Debian 13.
-- Ubuntu 25.04 and newer.
-- Ubuntu 24.04: its Podman is 4.9, and the ways to upgrade.
+Podman is already installed on Fedora Workstation and Server. If not:
 
-> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.
+```bash
+sudo dnf install -y podman
+```
+
+## Debian 13 (trixie)
+
+Debian 13 ships Podman 5.4. Install it with the small helpers rootless containers need (networking,
+user ID ranges, and the per-user systemd connection):
+
+```bash
+sudo apt update
+sudo apt install -y podman passt uidmap dbus-user-session
+```
+
+Then log out and back in once, so your user session picks up the new pieces.
+
+This is exactly what QuadletHub's own tests install: every app is installed for real on a fresh
+Debian 13 machine whose CPU has no AVX.
+
+## Raspberry Pi OS (64-bit)
+
+Use the 64-bit Raspberry Pi OS based on Debian 13 (trixie), on a Raspberry Pi 4 or 5. Install as on
+Debian:
+
+```bash
+sudo apt update
+sudo apt install -y podman passt uidmap dbus-user-session
+```
+
+Older Raspberry Pi OS releases based on Debian 12 (bookworm) have Podman 4.3, which is too old. The
+simplest fix is a fresh install of the current 64-bit image with Raspberry Pi Imager.
+
+## Ubuntu 26.04 LTS (and 25.04, 25.10)
+
+Ubuntu 26.04 LTS ships Podman 5. So did 25.04 and 25.10, but those short releases are past their end of
+support: move them to 26.04 LTS with `sudo do-release-upgrade`.
+
+```bash
+sudo apt update
+sudo apt install -y podman passt uidmap dbus-user-session
+```
+
+## Ubuntu 24.04 LTS
+
+Ubuntu 24.04 ships Podman 4.9, which is too old, and Ubuntu does not update it within a release. The
+supported way forward is to upgrade the machine to **Ubuntu 26.04 LTS**:
+
+```bash
+sudo apt update && sudo apt full-upgrade -y
+sudo do-release-upgrade
+```
+
+Back up first, and read Ubuntu's release notes if the machine runs other important services. Then
+install Podman as above for Ubuntu 26.04 LTS.
+
+We do not recommend third-party Podman packages for 24.04: they are not updated by Ubuntu's
+security team.
+
+## Check the version
+
+```bash
+podman --version
+```
+
+It must say 5.0 or newer. Next: [Rootless basics](/quadlethub/docs/rootless-basics).

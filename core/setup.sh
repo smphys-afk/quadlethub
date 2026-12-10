@@ -137,7 +137,7 @@ fi
 
 if [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
   systemctl --user cat traefik.service >/dev/null 2>&1 ||
-    die "this download is set up for Traefik: install the Traefik entry first (or download again without 'I have Traefik')"
+    die "this download is set up for Traefik: install the Traefik entry first (or download again with 'Use Traefik' off)"
 fi
 
 if ! systemctl --user is-active --quiet "$QH_SERVICE.service"; then

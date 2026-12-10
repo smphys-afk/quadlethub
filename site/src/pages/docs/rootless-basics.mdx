@@ -1,16 +1,95 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Rootless basics
-description: The few things to know to run apps without root.
+description: The few things to know about running apps as a normal user with Podman and systemd.
 ---
 
-The few things to know to run apps without root.
+QuadletHub apps run as a **normal user**, not root. That is what keeps a broken or hostile app from
+taking over the machine. This page covers the handful of things that work differently from Docker.
 
-This chapter will cover:
+## Which user
 
-- A dedicated user for your apps, and why logging in directly matters (not `su`).
-- `loginctl enable-linger`, the one `sudo` step.
-- Where Quadlets live: `~/.config/containers/systemd/`.
-- Start, stop and read logs: `systemctl --user`, `journalctl --user`, `podman ps`.
+Use your own account, or make one just for apps (here called `apps`):
 
-> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.
+```bash
+sudo useradd --create-home --shell /bin/bash apps
+sudo passwd apps
+```
+
+Then **log in as that user directly**: over SSH (`ssh apps@<machine>`) or at the desktop or console.
+Do not switch with `su` or `sudo -u`: those do not start the user's own systemd, and nothing below
+works without it. The check script reports this as "systemd user session".
+
+## Linger: keep apps running
+
+By default, systemd stops a user's services when the user logs out, and does not start them at boot.
+*Linger* changes that. It is the only step that needs `sudo`, once per user:
+
+```bash
+sudo loginctl enable-linger apps
+```
+
+Check it (the answer must be `Linger=yes`):
+
+```bash
+loginctl show-user apps --property=Linger
+```
+
+## Where the files live
+
+`setup.sh` puts each app's Quadlet files in your home folder:
+
+| What | Where |
+| --- | --- |
+| Quadlet files (`.container`, `.volume`, `.network`, `.pod`) | `~/.config/containers/systemd/<app>/` |
+| Settings files some apps need | `~/.config/quadlethub/<app>/` |
+| App data (Podman volumes) | `~/.local/share/containers/storage/volumes/` |
+| Passwords and keys | Podman secrets (`podman secret ls`) |
+
+Podman turns each `.container` file into a systemd service with the same name: `jellyfin.container`
+becomes `jellyfin.service`.
+
+## Start, stop, logs
+
+All commands run as your user, with `--user`, and no `sudo`:
+
+```bash
+systemctl --user status jellyfin
+systemctl --user restart jellyfin
+systemctl --user stop jellyfin
+journalctl --user -u jellyfin -f
+podman ps
+podman logs --tail 50 jellyfin
+```
+
+`systemctl --user start` brings an app back after a stop; at boot, linger starts it for you.
+
+After editing a Quadlet file by hand, tell systemd to read it again, then restart the app:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user restart jellyfin
+```
+
+## Ports
+
+A normal user cannot open ports below 1024. That is why QuadletHub apps use ports like 8096 and why
+Traefik listens on 8000 and 8443 instead of 80 and 443. The
+[Traefik chapter](/quadlethub/docs/traefik-duckdns#using-the-real-ports-80-and-443) shows how to allow
+the real ports if you want them.
+
+## File ownership
+
+Inside a container, the app may run as its own user (for example 65534, "nobody"). On the host, the
+files in its volume then belong to a high number from your user's ID range, not to you. That is
+normal. To look inside a volume as that user would see it:
+
+```bash
+podman unshare ls -l ~/.local/share/containers/storage/volumes/jellyfin-config/_data
+```
+
+Apps that write into **your** folders (downloads, photos, backups) run as your own user ID instead
+(`UserNS=keep-id`), so those files belong to you.
+
+Next: [Moving off Docker](/quadlethub/docs/moving-off-docker), or
+[install an app](/quadlethub/docs/getting-started#step-2-install-an-app).

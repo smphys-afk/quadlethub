@@ -1,16 +1,93 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Moving off Docker
-description: Moving an app's data from a Docker container to its QuadletHub setup, by hand.
+description: Move an app's data from a Docker volume or folder into its QuadletHub Podman volume.
 ---
 
-Moving an app's data from a Docker container to its QuadletHub setup, by hand.
+You can move one app at a time; Docker and Podman can run side by side while you do it. Each move
+has the same shape: install the QuadletHub app, stop it, empty its fresh volume, load your Docker
+data into it, start it again.
 
-This chapter will cover:
+Before you start, note **which volumes or folders** your Docker container uses
+(`sudo docker inspect <container>`, section `Mounts`) and **which image** it runs. Data moves cleanly
+when the Docker image and the QuadletHub image are the same project; the table below says where they
+differ.
 
-- Stop the Docker container.
-- Copy its data into the Podman volume (`podman volume import` or `podman unshare cp`), with notes where file ownership matters.
-- Start the QuadletHub service and check it.
-- Remove Docker when everything has moved.
+## 1. Install the app with QuadletHub
 
-> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.
+Install it as usual ([Getting started](/quadlethub/docs/getting-started#step-2-install-an-app)). If
+the Docker container still holds the same port, stop it first, or pick another port in the form.
+
+```bash
+sudo docker stop <container>
+```
+
+## 2. Save the Docker data as a tar file
+
+For a **Docker volume** (replace `<docker-volume>` and `<app>`):
+
+```bash
+sudo docker run --rm -v <docker-volume>:/from:ro alpine tar -C /from -cf - . > <app>.tar
+```
+
+For a **folder** on the host (a bind mount in your compose file):
+
+```bash
+sudo tar -C /path/to/the/folder -cf <app>.tar .
+```
+
+## 3. Load it into the Podman volume
+
+Find the volume's name in the table below (for example `navidrome-data`), then run these as your
+apps user. They stop the app, replace its fresh volume with an empty one, load your data and start
+the app again:
+
+```bash
+systemctl --user stop navidrome
+podman volume rm navidrome-data
+systemctl --user restart navidrome-data-volume.service
+podman volume import navidrome-data navidrome.tar
+systemctl --user start navidrome
+```
+
+Emptying the volume first matters: the app already wrote fresh files on its first start, and mixing
+them with your old ones (for example a new database journal next to an old database) can corrupt
+the data.
+
+You do not need to fix file ownership: the apps either mount their volumes with `:U`, which gives the
+files to the container's user at every start, or run as your own user, who owns the imported files.
+
+## 4. Check, then retire the Docker container
+
+Open the app, sign in with your **old** account, and check your data is there. Then remove the
+Docker container (`sudo docker rm <container>`). Keep its volume or folder until you are sure.
+
+## Per-app notes
+
+| App | Podman volume(s) | Notes |
+| --- | --- | --- |
+| AdGuard Home | `adguard-home-conf`, `adguard-home-work` | After loading, edit `AdGuardHome.yaml` in the conf volume: web address `0.0.0.0:3000` and DNS port `1053`, the ports this setup uses inside the container. |
+| arr stack | `arr-<app>-config` (radarr, sonarr, lidarr, prowlarr, bazarr, qbittorrent, sabnzbd, seerr) | From LinuxServer images, each `/config` moves as is. Your files are now under `/data`: in Radarr, Sonarr and Lidarr change the root folders and download paths to `/data/media/...` and `/data/downloads/...`. |
+| Beszel | `beszel-data` | Same layout as the official image. |
+| Forgejo | `forgejo-data` | Moves as is only from a **rootless** Forgejo image. From a root Forgejo or Gitea image the layout differs: use `forgejo dump` there and Forgejo's restore guide. |
+| Homepage | `homepage-config` | Same layout. |
+| Immich, Nextcloud, Infisical | (database volumes) | They keep data in PostgreSQL. Do not copy the database folder: use the app's own backup and restore (database dump, then load). Immich photos and Nextcloud files are plain files you copy into the new location. |
+| Jellyfin | `jellyfin-config`, `jellyfin-cache` | From the official `jellyfin/jellyfin` image, as is. The LinuxServer image keeps its data under `/config/data`, a different layout. Library paths change to the media folder you chose in the form. |
+| LubeLogger | `lubelogger-data`, `lubelogger-keys` | Same layout. |
+| MeTube | `metube-state` | Downloads are files: copy them into your downloads folder. |
+| Navidrome | `navidrome-data` | Same layout. Music paths change to the folder you chose in the form. |
+| ntfy | `ntfy-data` | Same layout (cache and user database). |
+| Pocket ID | `pocket-id-data` | Same layout. |
+| slskd | `slskd-app` | Same layout. |
+| Uptime Kuma | `uptime-kuma-data` | Same layout. |
+| Vaultwarden | `vaultwarden-data` | Same layout. Move during a quiet moment and check a login afterwards. |
+
+## Removing Docker
+
+When every app has moved, Docker can go. On Debian and Ubuntu with Docker's own packages:
+
+```bash
+sudo apt purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+Its data stays in `/var/lib/docker` until you delete it yourself, so you still have a way back.

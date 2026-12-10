@@ -1,16 +1,79 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Traefik and DuckDNS
-description: HTTPS names for all your apps with one free wildcard certificate.
+description: Give every app an https address with a free DuckDNS name and one wildcard certificate.
 ---
 
-HTTPS names for all your apps with one free wildcard certificate.
+Without Traefik, you open each app by its port: `http://192.168.1.20:8096`. With Traefik, every app
+gets its own HTTPS address, such as `https://jellyfin.myhome.duckdns.org:8443`, with a real
+certificate, and the apps no longer publish ports of their own.
 
-This chapter will cover:
+Traefik is optional. Some apps (Vaultwarden, Pocket ID) need HTTPS and can only be installed with it.
 
-- Make a DuckDNS name and point it at your machine's LAN address.
-- Install the Traefik entry from the Apps page.
-- Tick "Use Traefik" on each app, then close the old ports.
-- When your router blocks the name (DNS rebinding protection).
+## 1. Make a DuckDNS name
 
-> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.
+1. Sign in at [duckdns.org](https://www.duckdns.org) (with a GitHub, Google or other account).
+2. Create a name, for example `myhome`. Your apps will be `<app>.myhome.duckdns.org`.
+3. In the **current ip** box, enter this machine's address on your home network (for example
+   `192.168.1.20`; `hostname -I` shows it), and click **update ip**.
+4. Copy the **token** at the top of the page. `setup.sh` asks for it once.
+
+A home-network address means the names only work at home (or over a VPN to home). Nothing is opened
+to the internet. The certificate still works: Traefik proves it owns the name through DuckDNS, not by
+being reachable.
+
+## 2. Install the Traefik entry
+
+Open [Apps](/quadlethub/apps), pick **Traefik**, enter your DuckDNS name, download and run:
+
+```bash
+unzip traefik.zip && cd traefik && ./setup.sh
+```
+
+Traefik listens on **8443** (HTTPS) and **8000** (HTTP, which redirects to HTTPS): a normal user
+cannot use 443 and 80 (see [below](#using-the-real-ports-80-and-443)). The first certificate can take
+a minute or two.
+
+## 3. Install apps with Traefik
+
+On each app's page, tick **Use Traefik (HTTPS with your DuckDNS name)** and enter the same DuckDNS
+name. The app's address is shown when `setup.sh` finishes.
+
+To move an app you already installed without Traefik: download it again with the box ticked and run
+its `./setup.sh`. Your data and passwords are kept, and the old port is closed: the app is now only
+reachable through Traefik.
+
+## When the name does not work at home
+
+Test it from another computer at home:
+
+```bash
+nslookup jellyfin.myhome.duckdns.org
+```
+
+It must answer with your machine's home address. If the lookup fails although DuckDNS shows the
+right address, your router is blocking it: many routers drop DNS answers that point at a home
+address (*DNS rebinding protection*). Allow your DuckDNS name in the router. Menu names vary by
+firmware version:
+
+- **FRITZ!Box:** Home Network → Network → Network Settings → DNS rebind protection: add
+  `myhome.duckdns.org`.
+- **OpenWrt:** Network → DHCP and DNS → Filter: add `myhome.duckdns.org` to the domain whitelist for
+  rebind protection.
+- **pfSense, OPNsense (Unbound):** add a custom option `private-domain: "myhome.duckdns.org"` to the
+  DNS resolver.
+- **AdGuard Home or Pi-hole as your DNS:** add a DNS rewrite (local DNS record)
+  `*.myhome.duckdns.org` → your machine's address. This works whatever the router does.
+
+## Using the real ports 80 and 443
+
+If you want addresses without `:8443`, allow normal users to open ports from 80 upward. This changes
+a system setting for every user on the machine, so it is your choice; QuadletHub never does it:
+
+```bash
+echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/90-unprivileged-ports.conf
+sudo sysctl --system
+```
+
+Then download the Traefik entry again with HTTPS port `443` and HTTP port `80`, run its
+`./setup.sh`, and download each app again with **Traefik HTTPS port** `443`.

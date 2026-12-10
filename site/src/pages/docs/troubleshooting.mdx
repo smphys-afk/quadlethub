@@ -1,16 +1,88 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Troubleshooting
-description: The usual rootless errors and their fixes.
+description: Common problems with rootless Podman apps, and how to fix them.
 ---
 
-The usual rootless errors and their fixes.
+Start with the app's own logs:
 
-This chapter will cover:
+```bash
+systemctl --user status jellyfin
+journalctl --user -u jellyfin -n 100
+podman logs --tail 100 jellyfin
+```
 
-- Ports below 1024 need root.
-- Permission errors on volumes, and the `:U` option.
-- Apps stop when you log out (linger is off).
-- SELinux denials and the `:Z` / `:z` labels.
+`setup.sh` ends with an exit code that says what kind of problem it hit: **2** a check failed and
+nothing was changed, **3** you said no, **4** the app started but does not answer (read its logs).
 
-> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.
+## "no systemd user session"
+
+You switched users with `su` or `sudo -u`, which does not start the user's systemd. Log out and log
+in as that user directly, over SSH or at the console. See
+[Rootless basics](/quadlethub/docs/rootless-basics#which-user).
+
+## Apps stop when you log out, or do not start at boot
+
+Linger is off for your user. Turn it on once:
+
+```bash
+sudo loginctl enable-linger $USER
+```
+
+## "port … is already in use"
+
+Something else holds the port, often the old Docker container. Find it:
+
+```bash
+sudo ss -tlnp | grep ':8096'
+```
+
+Stop the other program (`sudo docker stop <container>`), or download the app again with another
+port.
+
+## Ports below 1024
+
+A normal user cannot open ports below 1024, so rootless apps use higher ones (Traefik: 8000 and
+8443; AdGuard Home's DNS: 1053). To use the real ports, see
+[Traefik and DuckDNS](/quadlethub/docs/traefik-duckdns#using-the-real-ports-80-and-443).
+
+## "Permission denied" on a volume or folder
+
+- **Volumes:** QuadletHub mounts them with `:U`, which gives the files to the container's user at
+  every start. If you copied files in by hand, restart the app once:
+  `systemctl --user restart <app>`. To look inside as the container sees it, use `podman unshare`
+  (see [File ownership](/quadlethub/docs/rootless-basics#file-ownership)).
+- **Your own folders** (music, photos, downloads): the folder must exist and belong to your user.
+  Check with `ls -ld /path/to/folder`.
+
+## SELinux denials (Fedora, RHEL, CentOS)
+
+SELinux blocks containers from files that are not labelled for them. QuadletHub mounts your folders
+with `:z`, which labels them once so containers may use them; no app turns SELinux off. If an app
+still cannot read a folder:
+
+```bash
+sudo ausearch -m avc -ts recent | tail -20
+```
+
+Do not point an app at your whole home folder: `:z` would relabel all of it. Use a folder just for the
+app. The `:Z` label (capital Z) is for a folder used by only one container; QuadletHub uses `:z` so
+several apps can share a folder, like Jellyfin and the arr stack.
+
+## "Illegal instruction" or a crash right at start
+
+The image was built for newer CPUs with AVX. QuadletHub apps are tested on a CPU without AVX, so this
+should not happen with them. If an app outside QuadletHub crashes this way, look for an image tag
+that supports older CPUs, or a different app.
+
+## The https address does not open
+
+- From home: see [When the name does not work at home](/quadlethub/docs/traefik-duckdns#when-the-name-does-not-work-at-home).
+- Right after installing Traefik: the first certificate takes a minute or two; until then the
+  browser warns about Traefik's default certificate.
+- Check Traefik's log: `journalctl --user -u traefik -n 100`.
+
+## Still stuck
+
+Open an issue at [github.com/smphys-afk/quadlethub/issues](https://github.com/smphys-afk/quadlethub/issues)
+with the app's name, your distribution, `podman --version`, and the last lines of its log.
