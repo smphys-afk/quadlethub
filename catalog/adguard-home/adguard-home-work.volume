@@ -1,0 +1,3 @@
+# Query log, statistics and downloaded filter lists. Rebuildable; back up only if you want the history.
+[Volume]
+VolumeName=adguard-home-work

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# AdGuard Home's setup page, done for you. AdGuard refuses its first start unless it runs as root, so
+# this starts it ONCE as root in a throwaway container with no network, fills in the setup page from
+# inside (admin user "admin", the password setup.sh made, web page on 3000, DNS on 1053), and removes
+# the container. The installed unit then runs it as nobody. Does nothing if that already happened.
+# The password reaches the container as a Podman secret: it never appears in a command line.
+set -euo pipefail
+image=$(sed -n 's/^Image=//p' "$QH_UNITS/adguard-home.container")
+[ -n "$image" ] || { echo "first-run: no Image= in adguard-home.container" >&2; exit 1; }
+name=adguard-home-first-run
+vols=(-v adguard-home-work:/opt/adguardhome/work:U -v adguard-home-conf:/opt/adguardhome/conf:U)
+
+if podman run --rm --network none --read-only --cap-drop ALL "${vols[@]}" --entrypoint test "$image" \
+     -f /opt/adguardhome/conf/AdGuardHome.yaml; then
+  exit 0   # set up already
+fi
+
+echo "==> AdGuard Home: doing its setup page for you (once)"
+podman rm -f "$name" >/dev/null 2>&1 || true
+trap 'podman rm -f "$name" >/dev/null 2>&1 || true' EXIT
+podman run -d --name "$name" --user 0 --network none --read-only --tmpfs /tmp --cap-drop ALL \
+  --cap-add NET_BIND_SERVICE --security-opt no-new-privileges \
+  --secret adguard-home_admin_password,type=env,target=QH_ADMIN_PASSWORD "${vols[@]}" "$image" >/dev/null
+
+for _ in $(seq 60); do
+  podman exec "$name" wget -q -O /dev/null http://127.0.0.1:3000/control/install/get_addresses 2>/dev/null && break
+  sleep 1
+done
+# shellcheck disable=SC2016  # $QH_ADMIN_PASSWORD is expanded inside the container
+podman exec "$name" sh -c 'wget -q -O /dev/null --header "Content-Type: application/json" --post-data \
+  "{\"web\":{\"ip\":\"0.0.0.0\",\"port\":3000},\"dns\":{\"ip\":\"0.0.0.0\",\"port\":1053},\"username\":\"admin\",\"password\":\"$QH_ADMIN_PASSWORD\"}" \
+  http://127.0.0.1:3000/control/install/configure'
+
+for _ in $(seq 30); do
+  podman exec "$name" test -f /opt/adguardhome/conf/AdGuardHome.yaml && { podman stop -t 10 "$name" >/dev/null; exit 0; }
+  sleep 1
+done
+echo "first-run: AdGuard Home did not write its settings file" >&2
+exit 1

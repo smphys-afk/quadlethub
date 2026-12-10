@@ -1,0 +1,4 @@
+[Network]
+NetworkName=adguard-home
+# Not internal: AdGuard Home asks DNS servers on the internet (encrypted, Quad9 by default) for every
+# name it does not block.{{#traefik}} Traefik joins this network for the web page.{{/traefik}}

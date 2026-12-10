@@ -1,0 +1,3 @@
+# AdGuardHome.yaml: all settings, the admin login (hashed), your filter lists and rules. Back this up.
+[Volume]
+VolumeName=adguard-home-conf

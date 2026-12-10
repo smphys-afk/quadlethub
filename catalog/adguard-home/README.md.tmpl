@@ -1,0 +1,59 @@
+# AdGuard Home
+
+AdGuard Home's web page is at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+Its DNS server answers on this machine's port **1053** (UDP and TCP).
+
+## First login
+
+setup.sh already did AdGuard's setup page for you. Log in as **admin** with the password it made:
+
+    podman secret inspect --showsecret adguard-home_admin_password | grep SecretData
+
+(or from KeePassXC if you ran setup.sh with `--kdbx`). It is long and random; AdGuard Home has no page
+to change it, so keep it in your password manager.
+
+## Use it as your DNS server
+
+Try it first from one computer:
+
+    dig @<this machine> -p 1053 example.com
+
+Devices and routers can only use DNS on port **53**. Pick one of these (each needs sudo once; setup.sh
+does not run them):
+
+- **Redirect 53 to 1053** with the firewall (Fedora, RHEL: firewalld):
+
+      sudo firewall-cmd --permanent --add-forward-port=port=53:proto=udp:toport=1053
+      sudo firewall-cmd --permanent --add-forward-port=port=53:proto=tcp:toport=1053
+      sudo firewall-cmd --reload
+
+- **Or let users open low ports** and publish 53 directly: `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53`
+  (make it permanent in `/etc/sysctl.d/`), then change both `PublishPort=1053:1053/...` lines in
+  `~/.config/containers/systemd/adguard-home/adguard-home.container` to `53:1053/...` and run
+  `systemctl --user daemon-reload && systemctl --user restart adguard-home`. Port 53 must be free:
+  on Ubuntu, `systemd-resolved` holds it (set `DNSStubListener=no`).
+
+Then set this machine's address as the DNS server in your router's DHCP settings (every device gets it),
+or on each device. Give this machine a fixed LAN address first.
+
+## Why these settings
+
+- AdGuard Home refuses its very first start unless it runs as root. setup.sh's first-run step starts it
+  once as root in a throwaway container **with no network**, fills in the setup page itself (so nobody
+  on your network can claim the admin account first), and removes that container. From then on it runs
+  as user 65534 (nobody), read-only, with one capability.
+- That capability, `NET_BIND_SERVICE`: AdGuard's program file asks for it, and cannot start without it.
+  Rootless, it only applies inside the container.
+- Its network can reach the internet: it asks DNS servers there (Quad9, encrypted) for every name it
+  does not block.
+- Rootless port forwarding may show all clients with one address in the query log and statistics.
+
+## Data and backup
+
+Settings, login and your rules are in the Podman volume `adguard-home-conf` (back it up). Query log
+and statistics are in `adguard-home-work`.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps both volumes and the password
+    ./setup.sh --uninstall --purge  # also deletes them; the next install does the setup page again

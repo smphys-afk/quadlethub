@@ -1,0 +1,39 @@
+# AdGuard Home: blocks ads and trackers for every device that uses it as its DNS server. Web page for
+# settings, query log and statistics; its own login (user admin, password made by setup.sh).
+[Unit]
+Description=AdGuard Home (QuadletHub)
+
+[Container]
+Image=docker.io/adguard/adguardhome:v1.0.2@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
+ContainerName=adguard-home
+Network=adguard-home.network
+{{^traefik}}
+PublishPort={{port}}:3000
+{{/traefik}}
+# DNS is not HTTP, so it is published even behind Traefik. 1053, not 53: rootless Podman cannot use
+# ports below 1024, and 5353 belongs to mDNS (Avahi) on most Linux machines. README: using port 53.
+PublishPort=1053:1053/udp
+PublishPort=1053:1053/tcp
+# AdGuard Home refuses its very FIRST start unless it runs as root. setup.sh's first-run step does that
+# start once (as root inside a throwaway container, no network, filled in automatically) and from then
+# on it runs as nobody. :U re-owns the volumes to this user.
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+# The image's binary carries the file capability cap_net_bind_service, so it cannot even start without
+# it. Rootless, it only counts inside the container's own namespace.
+AddCapability=NET_BIND_SERVICE
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+Volume=adguard-home-work.volume:/opt/adguardhome/work:U
+Volume=adguard-home-conf.volume:/opt/adguardhome/conf:U
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

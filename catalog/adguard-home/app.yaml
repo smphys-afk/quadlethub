@@ -1,0 +1,21 @@
+id: adguard-home
+name: AdGuard Home
+description: "Network-wide ad and tracker blocking: a DNS server for every device in your home, with a web page to manage it."
+category: Network
+upstream: https://github.com/AdguardTeam/AdGuardHome
+arch: [amd64, arm64]
+service: adguard-home
+port: {host: 3003, container: 3000, path: /}
+extra_ports:
+  - {host: 1053, proto: udp}
+  - {host: 1053, proto: tcp}
+mem: 256m
+min_ram_mb: 128
+requires_https: false
+health: http
+secrets:
+  - {name: admin_password, generate: 24}
+fields: []
+members: []
+files: []
+hidden: true
