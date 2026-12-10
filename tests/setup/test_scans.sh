@@ -37,6 +37,19 @@ test_denylist_file_option() { new_repo; echo "secretword" > "$R/a.txt"; commit x
   rc=$( (cd "$R" && bash "$ROOT/tools/scan-denylist.sh" --file "$T/list" >"$T/out" 2>&1); echo $?)
   ok deny-file '[ "$rc" = 1 ] && grep -q "term #1" "$T/out"'; }
 
+# Allowed phrases: exact public strings that happen to contain a term; the term is still caught elsewhere.
+allow() { printf '%s\n' "$2" > "$T/allow"; (cd "$R" && QH_DENYLIST="$1" bash "$ROOT/tools/scan-denylist.sh" --allow "$T/allow" >"$T/out" 2>&1); echo $?; }
+test_denylist_allow_phrase() { new_repo; echo "dump app.SECRETWORDish file" > "$R/a.txt"; commit "add app.secretwordish"
+  rc=$(allow secretword "app.secretwordish"); ok deny-allow '[ "$rc" = 0 ]'; }
+test_denylist_allow_only_phrase() { new_repo; printf 'app.secretwordish
+secretword alone
+' > "$R/a.txt"; commit "x secretword"
+  rc=$(allow secretword "app.secretwordish")
+  ok deny-allow-rest '[ "$rc" = 1 ] && grep -q "^a.txt:2: denylisted term #1$" "$T/out" && ! grep -q "^a.txt:1:" "$T/out" && ! grep -qi secretword "$T/out"'; }
+test_denylist_allow_missing_file() { new_repo; echo x > "$R/a.txt"; commit x
+  rc=$( (cd "$R" && QH_DENYLIST=foo bash "$ROOT/tools/scan-denylist.sh" --allow "$T/nope" >"$T/out" 2>&1); echo $?)
+  ok deny-allow-missing '[ "$rc" = 2 ]'; }
+
 test_generic_private_ip() { new_repo; mkdir -p "$R/catalog/x"; echo "Host=192.168.254.253" > "$R/catalog/x/a.container"; commit x
   rc=$(generic); ok gen-ip '[ "$rc" = 1 ] && grep -q "^catalog/x/a.container:1: private IP address$" "$T/out" && ! grep -q 192.168 "$T/out"'; }
 test_generic_other_ranges() { new_repo; printf '10.1.2.3\n172.20.0.1\n100.100.1.2\n' > "$R/a.txt"; commit x
@@ -60,6 +73,16 @@ test_hook_install() { new_repo; printf '#!/bin/sh\necho secretword\n' > "$T/term
   echo "secretword" > "$R/a.txt"; commit x
   rc=$( (cd "$R" && .git/hooks/pre-push origin url </dev/null >"$T/out" 2>&1); echo $?)
   ok hook-blocks '[ "$rc" != 0 ] && grep -q "term #1" "$T/out" && ! grep -qi secretword "$T/out" && ! ls /tmp/qh-denylist.* 2>/dev/null | grep -q .'; }
+
+test_hook_allow_file() { new_repo; printf '#!/bin/sh\necho secretword\n' > "$T/terms.sh"; chmod +x "$T/terms.sh"
+  echo "app.secretwordish" > "$T/allow"
+  (cd "$R" && bash "$ROOT/tools/install-pre-push-hook.sh" "$T/terms.sh" "$T/allow" >"$T/out" 2>&1)
+  echo "app.secretwordish" > "$R/a.txt"; commit x
+  rc=$( (cd "$R" && .git/hooks/pre-push origin url </dev/null >"$T/out" 2>&1); echo $?)
+  ok hook-allow '[ "$rc" = 0 ]'
+  rm "$T/allow"  # allow file gone later: the hook scans without it (and blocks)
+  rc=$( (cd "$R" && .git/hooks/pre-push origin url </dev/null >"$T/out" 2>&1); echo $?)
+  ok hook-allow-gone '[ "$rc" != 0 ]'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done
 echo "scan tests: $passed passed, $fails failed"

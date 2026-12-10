@@ -6,14 +6,23 @@
 # It never prints a word: only where it is and its number in the list.
 #   QH_DENYLIST=$'word1\nword2' tools/scan-denylist.sh
 #   tools/scan-denylist.sh --file LIST        (one word per line; blank lines and # comments ignored)
+#   ... --allow FILE    exact phrases (one per line, case-insensitive) that may contain a word, e.g. a
+#                       public file name; they are cut out before matching, so the word is still caught elsewhere
 # Exit: 0 clean, 1 hits, 2 usage error.
 set -uo pipefail
 
 list=${QH_DENYLIST:-}
-if [ "${1:-}" = --file ]; then
-  [ -r "${2:-}" ] || { echo "scan-denylist: cannot read ${2:-<missing>}" >&2; exit 2; }
-  list=$(cat "$2")
-fi
+allowed=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --file) [ -r "${2:-}" ] || { echo "scan-denylist: cannot read ${2:-<missing>}" >&2; exit 2; }
+            list=$(cat "$2"); shift 2 ;;
+    --allow) [ -r "${2:-}" ] || { echo "scan-denylist: cannot read ${2:-<missing>}" >&2; exit 2; }
+             while IFS= read -r a; do a=${a%$'\r'}; [ -n "${a//[[:space:]]/}" ] && [ "${a:0:1}" != "#" ] && allowed+=("$a"); done < "$2"
+             shift 2 ;;
+    *) echo "scan-denylist: unknown option $1" >&2; exit 2 ;;
+  esac
+done
 
 terms=()
 while IFS= read -r t; do
@@ -33,17 +42,27 @@ for t in "${terms[@]}"; do
   if [ "${#t}" -ge "$MIN_SUBSTRING" ]; then echo "$t" >> "$long"; else echo "$t" >> "$short"; fi
 done
 
+# stdin with every allowed phrase cut out (case-insensitive, literal).
+strip_allowed() {
+  local text a
+  text=$(cat)
+  shopt -s nocasematch
+  for a in "${allowed[@]}"; do text=${text//"$a"/}; done
+  shopt -u nocasematch
+  printf '%s\n' "$text"
+}
+
 # Does the text on stdin contain any term?
 any_term() {
   local text
-  text=$(cat)
+  text=$(strip_allowed)
   { [ -s "$long" ] && grep -Fqi -f "$long" <<< "$text"; } || { [ -s "$short" ] && grep -Fqiw -f "$short" <<< "$text"; }
 }
 
 # Which list numbers occur in the text on stdin (printed as numbers only).
 which_terms() {
   local text i w
-  text=$(cat)
+  text=$(strip_allowed)
   for i in "${!terms[@]}"; do
     w=-w; [ "${#terms[$i]}" -ge "$MIN_SUBSTRING" ] && w=
     if grep -Fqi $w -e "${terms[$i]}" <<< "$text"; then echo $((i + 1)); fi
