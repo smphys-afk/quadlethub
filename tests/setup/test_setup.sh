@@ -103,7 +103,7 @@ test_host_in_units() { new_case; sed -i 's|^\[Container\]$|[Container]\nLabel=ho
 render_homepage() {   # $1 = extra JSON; sets HP
   echo "{\"tz\":\"UTC\",\"port\":3000,\"mem\":\"256m\",\"allowed_hosts\":\"x:3000\"${1:+,$1}}" > "$T/hp.json"
   node "$ROOT/tools/render-cli.mjs" --app homepage --values "$T/hp.json" --out "$T/pkg" >/dev/null || exit 1; HP="$T/pkg/homepage"; }
-runhp() { (cd "$HP" && PATH="$STUBS:$PATH" ./setup.sh "$@" >"$T/out" 2>"$T/err"); echo $?; }
+runhp() { (cd "$HP" && PATH="$STUBS:$PATH" ./setup.sh >"$T/out" 2>"$T/err"); echo $?; }
 hp_list() { cat "$HOME/.config/quadlethub/homepage/apps.yaml" 2>/dev/null; }
 hp_dropin() { echo "$HOME/.config/containers/systemd/homepage.container.d/hello.conf"; }
 test_homepage_after_app() { new_case; run >/dev/null; render_homepage; rc=$(runhp)
