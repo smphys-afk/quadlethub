@@ -25,6 +25,11 @@ Environment=TZ={{tz}}
 # Originals, thumbnails, transcoded videos and Immich's daily database dumps. "z" lets SELinux (Fedora,
 # RHEL) allow access; elsewhere it does nothing. Never pick your whole home folder (README).
 Volume={{photos_path}}:/data:z
+{{#import_path}}
+# Photos you already have, READ-ONLY and never :U: Immich indexes them in place as an External Library
+# (import path /mnt/photos, README), so there is no second copy and it can never change or delete them.
+Volume={{import_path}}:/mnt/photos:ro,z
+{{/import_path}}
 Environment=DB_HOSTNAME=immich-db
 Environment=DB_USERNAME=immich
 Environment=DB_DATABASE_NAME=immich

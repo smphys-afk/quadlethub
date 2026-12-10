@@ -14,7 +14,8 @@ health: http
 secrets:
   - {name: db_password, generate: 32}
 fields:
-  - {id: photos_path, label: Library folder, type: path, required: true, help: "where Immich keeps your uploaded photos and videos, e.g. /home/you/Immich; it must exist; files there belong to you"}
+  - {id: photos_path, label: Library folder, type: path, required: true, help: "an EMPTY folder just for Immich, e.g. /home/you/Immich (not your existing photos: see the next field); it must exist; Immich writes uploads, thumbnails and backups there, and they belong to you"}
+  - {id: import_path, label: Existing photos (read-only), type: path, required: false, help: "optional: a folder of photos you already have, e.g. /home/you/Pictures; Immich shows them as an External Library and can never change or delete them"}
 members: []
 files: []
 hidden: true

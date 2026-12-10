@@ -9,6 +9,14 @@ The first person to open the page creates the **admin** account, so open it righ
 Then add the family (Administration → Users). Phone apps: "Immich" for Android and iPhone, server
 address as above.
 
+{{#import_path}}
+## Your existing photos
+
+`{{import_path}}` is mounted read-only. Show it in Immich once: Administration → External Libraries →
+Create library → owner, then add the import path **/mnt/photos** and Scan. Immich indexes the files where
+they are: no copy, and it can never change or delete them. New files there show up at the next scan.
+
+{{/import_path}}
 ## What is left out
 
 Immich's machine-learning container is **not** installed: it needs a lot of memory and works best
@@ -19,8 +27,9 @@ place, album and file name works, and so does everything else.
 
 - The server runs as **your own user id** (`UserNS=keep-id`), so the files in `{{photos_path}}` belong
   to you. Still rootless, read-only, no capabilities.
-- The library folder is mounted with `z`, which lets SELinux (Fedora, RHEL) allow the access: it labels
-  the folder for containers once. Pick a folder just for Immich, **never your whole home folder**.
+- The library folder{{#import_path}} and your existing photos{{/import_path}} are mounted with `z`, which lets SELinux (Fedora, RHEL) allow the access: it labels
+  the folder for containers once. Pick a folder just for Immich, **never your whole home folder**
+  (that would relabel everything in it, including your SSH keys).
 - Postgres and Valkey run as user 65534 on a network with no route out; only the server reaches them.
   Their images are the ones Immich's own compose file names, at the same digest.
 {{#traefik}}- The server's network has no route out either; Traefik is the only way in.
