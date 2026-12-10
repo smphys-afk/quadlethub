@@ -1,0 +1,3 @@
+# Infisical's Redis: queues and cache only (rebuilt if lost).
+[Volume]
+VolumeName=infisical-redis

@@ -1,0 +1,4 @@
+[Network]
+NetworkName=infisical
+# Not internal: Infisical can push secrets to other services (integrations), outgoing only.{{#traefik}} Traefik
+# joins this network and is the only way in.{{/traefik}}

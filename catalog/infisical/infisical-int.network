@@ -1,0 +1,4 @@
+[Network]
+NetworkName=infisical-int
+# No route out: Infisical's database and Redis live here, reached only by Infisical.
+Internal=true

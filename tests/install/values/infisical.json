@@ -1,0 +1,7 @@
+{
+  "tz": "UTC",
+  "port": 8150,
+  "mem": "1536m",
+  "subdomain": "secrets",
+  "domain": "test"
+}

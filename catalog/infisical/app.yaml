@@ -1,0 +1,25 @@
+id: infisical
+name: Infisical
+description: "A secrets manager: keep passwords, API keys and certificates for your apps and servers in one place, and hand them out to machines with access you control."
+category: Security
+upstream: https://infisical.com/docs/self-hosting/overview
+arch: [amd64, arm64]
+service: infisical
+port: {host: 8150, container: 8080, path: /api/status}
+extra_ports: []
+mem: 1536m
+# Infisical alone uses about 0.9 GB after start (1 GB was at its limit), plus Postgres and Redis.
+min_ram_mb: 3072
+requires_https: false
+health: http
+secrets:
+  # Infisical wants this one as 32 hex characters (16 bytes).
+  - {name: encryption_key, generate: 32, charset: hex}
+  - {name: auth_secret, generate: 48}
+  - {name: db_password, generate: 32}
+  # Asked by the first sign-up page: only who has it can make the admin account (README).
+  - {name: setup_token, generate: 32}
+fields: []
+members: []
+files: []
+hidden: true

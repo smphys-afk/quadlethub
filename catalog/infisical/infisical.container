@@ -1,0 +1,54 @@
+# Infisical: the secrets manager (web page and API). Its database and Redis are on infisical-int.
+[Unit]
+Description=Infisical (QuadletHub)
+After=infisical-db.service infisical-redis.service
+Requires=infisical-db.service infisical-redis.service
+
+[Container]
+Image=docker.io/infisical/infisical:v0.167.23@sha256:5d6342838a2ffecc433d6c78c86ea7ca62ff0dab8d2fa26333bceee7ddaa5ad6
+ContainerName=infisical
+Network=infisical.network
+Network=infisical-int.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+User=65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=300
+Environment=TZ={{tz}}
+Environment=NODE_ENV=production
+# Encrypts every secret stored in the database. Lose it and the stored secrets cannot be read: back up
+# the Podman secret (README).
+Secret=infisical_encryption_key,type=env,target=ENCRYPTION_KEY
+Secret=infisical_auth_secret,type=env,target=AUTH_SECRET
+Environment=DB_HOST=db
+Environment=DB_PORT=5432
+Environment=DB_USER=infisical
+Environment=DB_NAME=infisical
+Secret=infisical_db_password,type=env,target=DB_PASSWORD
+Environment=REDIS_URL=redis://redis:6379
+# Until the admin account exists, the sign-up page asks for this token: nobody who merely reaches the page
+# can make themselves admin (README: how to see it).
+Secret=infisical_setup_token,type=env,target=INSTANCE_SETUP_TOKEN
+{{#traefik}}
+Environment=SITE_URL={{public_url}}
+# Login cookies only over HTTPS (Traefik); plain mode is HTTP, where they must stay without it.
+Environment=HTTPS_ENABLED=true
+{{/traefik}}
+{{^traefik}}
+Environment=SITE_URL=http://__HOST__:{{port}}
+{{/traefik}}
+Environment=TELEMETRY_ENABLED=false
+Environment=OTEL_TELEMETRY_COLLECTION_ENABLED=false
+
+[Service]
+Restart=on-failure
+RestartSec=10
+# The first start sets up the database, which can take a few minutes on a small machine.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target

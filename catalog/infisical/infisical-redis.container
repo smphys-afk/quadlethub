@@ -1,0 +1,22 @@
+[Unit]
+Description=Infisical Redis (QuadletHub)
+
+[Container]
+Image=docker.io/library/redis:8.12.1-alpine3.23@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+ContainerName=infisical-redis
+Network=infisical-int.network:alias=redis
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=256m --pids-limit=200
+Volume=infisical-redis.volume:/data:U
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

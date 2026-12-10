@@ -1,0 +1,3 @@
+# Infisical's database: every stored secret (encrypted). Back this up WITH the encryption key (README).
+[Volume]
+VolumeName=infisical-db

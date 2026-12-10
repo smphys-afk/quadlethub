@@ -1,0 +1,40 @@
+# Infisical
+
+Open {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}. The first page makes the **admin account**; it asks for a
+setup token, so only you can do it:
+
+    podman secret inspect --showsecret infisical_setup_token | grep SecretData
+
+After that, sign-ups are closed: invite other people from the admin pages. The first start sets up the
+database and can take a few minutes.
+
+## Keep the encryption key safe
+
+Every secret is stored encrypted with a key setup.sh made. **Without it, a database backup cannot be
+read.** Save it in your password manager now:
+
+    podman secret inspect --showsecret infisical_encryption_key | grep SecretData
+
+## Why these settings
+
+- Infisical, its Postgres and its Redis run as nobody (65534), read-only, with no capabilities.
+- Postgres and Redis are on `infisical-int`, a network with no route out; only Infisical reaches them.
+- The setup token (`INSTANCE_SETUP_TOKEN`) closes the gap before the admin account exists: someone who
+  reaches the page first cannot make themselves admin.
+{{#traefik}}- Login cookies are sent over HTTPS only (`HTTPS_ENABLED`).
+{{/traefik}}{{^traefik}}- This is plain HTTP on your network: logins cross it unencrypted. For use beyond your own network,
+  install Traefik and get this package again with Traefik on.
+{{/traefik}}- Telemetry is off.
+- Memory: Infisical alone uses about 0.9 GB; allow 3 GB of RAM for the three containers and your system.
+
+## Data and backup
+
+Volume `infisical-db` (every stored secret, encrypted) and the Podman secret `infisical_encryption_key`.
+Back up both: one is useless without the other. A consistent copy of the database:
+
+    podman exec infisical-db pg_dump -U infisical infisical > infisical-$(date +%F).sql
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps the database and the keys
+    ./setup.sh --uninstall --purge  # deletes everything, including every stored secret
