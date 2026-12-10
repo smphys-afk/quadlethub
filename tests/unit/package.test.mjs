@@ -205,3 +205,9 @@ test("vaultwarden tells the user how to make the first account", async () => {
   const f = buildPackage(vw, { tz: "UTC", mem: "256m", traefik: true, subdomain: "vault", domain: "myhome" }, SETUP);
   assert.match(f["vaultwarden/quadlethub.env"], /^QH_NEXT=.*First accounts.*README\.md/m);
 });
+
+test("the health word reaches setup.sh (empty when the app has none)", () => {
+  assert.equal(env(buildPackage(hello, base, SETUP), "QH_HEALTH_EXPECT"), "''");
+  const strict = { ...hello, port: { ...hello.port, expect: "Healthy" } };
+  assert.equal(env(buildPackage(strict, base, SETUP), "QH_HEALTH_EXPECT"), "'Healthy'");
+});

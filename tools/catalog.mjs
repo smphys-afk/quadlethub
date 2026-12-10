@@ -121,6 +121,12 @@ export function validateApp(app, all) {
   if (!["http", "container", "active", "check"].includes(app.health)) errors.push(`health '${app.health}' must be http, container, active or check`);
   if (app.health === "check" && !app.templates?.["check.sh.tmpl"]) errors.push("health check needs a check.sh.tmpl");
   if (app.health === "http" && !app.port) errors.push("health http needs a port");
+  // A word the health page must contain, for apps whose startup page already answers 200 (Jellyfin: "Degraded").
+  if (app.port && "expect" in app.port) {
+    const x = app.port.expect;
+    if (typeof x !== "string" || !/^[A-Za-z0-9 _.:-]+$/.test(x)) errors.push("port.expect must be one line of letters, digits, spaces or _.:- (no quotes)");
+    if (app.health !== "http") errors.push("port.expect needs health http");
+  }
   if (!/^[1-9]\d*[mg]$/.test(app.mem ?? "")) errors.push(`mem '${app.mem}' must look like 256m`);
   for (const s of app.secrets ?? []) {
     if (!/^[a-z0-9_]+$/.test(s.name ?? "")) errors.push(`secret name '${s.name}' must match ^[a-z0-9_]+$`);

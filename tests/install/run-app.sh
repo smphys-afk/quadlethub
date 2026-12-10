@@ -127,15 +127,16 @@ installed+=("$id")
 . "$work/$id/quadlethub.env"
 if [ "$QH_TRAEFIK" = 1 ] && [ -n "$QH_HOSTNAME" ]; then
   url="https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH"
-  code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" "$url" || true)
+  code=$(curl -sk -o "$work/body" -w '%{http_code}' --max-time 10 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" "$url" || true)
 elif [ -n "$QH_PORT" ]; then
   url="http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH"
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)
+  code=$(curl -s -o "$work/body" -w '%{http_code}' --max-time 10 "$url" || true)
 else
   url="" code=""
 fi
 if [ -n "$url" ]; then
   [ "$code" != 000 ] && [ "$code" -lt 500 ] || fail "$url answered '$code'"
+  if [ -n "${QH_HEALTH_EXPECT:-}" ]; then grep -qF -- "$QH_HEALTH_EXPECT" "$work/body" || fail "$url did not say '$QH_HEALTH_EXPECT'"; fi
   echo "OK: $url -> $code"
 fi
 

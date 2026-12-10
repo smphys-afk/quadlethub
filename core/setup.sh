@@ -386,9 +386,14 @@ healthy() {
           "https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH" || true)
         # Traefik's own 404 means it has not loaded this app's route yet: not an answer from the app.
         if [ "$code" = 404 ] && [ "$(cat "$body")" = "404 page not found" ]; then code=000; fi
+        if [ -n "${QH_HEALTH_EXPECT:-}" ] && ! grep -qF -- "$QH_HEALTH_EXPECT" "$body"; then code=000; fi
         rm -f "$body"
       else
-        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH" || true)
+        body=$(mktemp)
+        code=$(curl -s -o "$body" -w '%{http_code}' --max-time 5 "http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH" || true)
+        # Some apps answer 200 from a temporary startup page first: then the page must also say the word.
+        if [ -n "${QH_HEALTH_EXPECT:-}" ] && ! grep -qF -- "$QH_HEALTH_EXPECT" "$body"; then code=000; fi
+        rm -f "$body"
       fi
       [ -n "$code" ] && [ "$code" != 000 ] && [ "$code" -lt 500 ] ;;
     container) podman healthcheck run "$QH_SERVICE" >/dev/null 2>&1 ;;

@@ -216,3 +216,21 @@ test("backup's network field refuses host", async () => {
   for (const bad of ["host", "HOST", "none"]) assert.equal(re.test(bad), false, bad);
   for (const ok of ["restic-server", "restic-server.network", "hostnet"]) assert.equal(re.test(ok), true, ok);
 });
+
+// port.expect: a word the health page must contain (Jellyfin's temporary startup server answers 200 "Degraded").
+test("accepts: port.expect, a word the health page must contain", async () => {
+  const { dir, errors } = await mutated(edit("app.yaml", /^port: \{(.*)\}$/m, "port: {$1, expect: Healthy}"));
+  await rm(dir, { recursive: true });
+  assert.deepEqual(errors, []);
+});
+test("rejects: port.expect that is empty, multi-line or quoted", async () => {
+  for (const bad of ['""', '"a\\nb"', `"it's"`]) {
+    const { dir, errors } = await mutated(edit("app.yaml", /^port: \{(.*)\}$/m, `port: {$1, expect: ${bad}}`));
+    await rm(dir, { recursive: true });
+    assert.ok(errors.some((e) => /port\.expect/.test(e)), `${bad}: ${JSON.stringify(errors)}`);
+  }
+});
+test("Jellyfin is only healthy once its real server answers", async () => {
+  const apps = await loadCatalog(new URL("../../catalog", import.meta.url).pathname);
+  assert.equal(apps.find((a) => a.id === "jellyfin").port.expect, "Healthy");
+});

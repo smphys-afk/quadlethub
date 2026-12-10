@@ -223,6 +223,15 @@ test_entry_without_units() { new_case
   ok no-units-secrets 'grep -q "secret create backup_server_password" "$STUB_LOG" && grep -q "secret create backup_repository_password" "$STUB_LOG" && ! grep -q "secret create backup_heartbeat_url" "$STUB_LOG"'
   ok no-units-dir '[ ! -e "$HOME/.config/containers/systemd/backup/*" ]'; }
 
+# QH_HEALTH_EXPECT: the page must also contain this word (Jellyfin's startup server says 200 "Degraded").
+test_health_expect() { new_case; printf "QH_HEALTH_EXPECT='Healthy'\n" >> "$PKG/quadlethub.env"; export STUB_HTTP_BODY=Degraded; rc=$(run)
+  ok expect-degraded '[ "$rc" = 4 ]'
+  new_case; printf "QH_HEALTH_EXPECT='Healthy'\n" >> "$PKG/quadlethub.env"; export STUB_HTTP_BODY=Healthy; rc=$(run)
+  ok expect-healthy '[ "$rc" = 0 ]'
+  new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_HTTP_BODY=Degraded
+  printf "QH_HEALTH_EXPECT='Healthy'\n" >> "$PKG/quadlethub.env"; rc=$(run)
+  ok expect-traefik '[ "$rc" = 4 ]'; }
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"
 [ "$fails" = 0 ]

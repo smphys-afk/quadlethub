@@ -5,7 +5,7 @@ category: Media
 upstream: https://github.com/jellyfin/jellyfin
 arch: [amd64, arm64]
 service: jellyfin
-port: {host: 8096, container: 8096, path: /health}
+port: {host: 8096, container: 8096, path: /health, expect: Healthy}
 extra_ports: []
 mem: 1536m
 min_ram_mb: 1024

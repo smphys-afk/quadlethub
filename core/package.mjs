@@ -115,6 +115,7 @@ function envFile(app, vars, out = {}) {
       ...(app.id === "traefik" ? [`${vars.http_port}/tcp`, `${vars.https_port}/tcp`] : [])].join(" "),
     QH_HEALTH: app.health,
     QH_HEALTH_PATH: app.port?.path ?? "/",
+    QH_HEALTH_EXPECT: app.port?.expect ?? "",
     QH_URL: url,
     QH_TRAEFIK: vars.traefik ? "1" : "0",
     QH_HOSTNAME: vars.traefik ? hostname(vars) : "",
