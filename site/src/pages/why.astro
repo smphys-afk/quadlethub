@@ -71,6 +71,7 @@ const caps = f.addedCaps.map((c) => `${c.cap} (${c.app})`).join(', ');
         </p>
         <ul class="mt-6 space-y-3 text-text-base list-disc pl-6">
           <li><strong>Rootless:</strong> every container runs as a systemd service of your own user, never as root on the host. (Inside its own user namespace an app may still see itself as root; that maps to your user, not the real root.)</li>
+          <li><strong>Own namespaces:</strong> No container shares the host's network, processes, memory channels or user ids (no host namespaces, checked).</li>
           <li><strong>SELinux stays on</strong> where your system has it: no app turns its label off, none runs privileged (checked).</li>
           <li>
             <strong>{f.dropAll} of {f.containers} containers</strong> drop every Linux capability (checked).

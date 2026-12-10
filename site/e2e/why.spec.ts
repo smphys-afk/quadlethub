@@ -18,6 +18,7 @@ test('/why shows the three servers, the command and counted security facts', asy
   await expect(page.locator('main')).toContainText('not installed from QuadletHub');
   await expect(page.locator('pre')).toContainText('free -m');
   await expect(page.locator('main')).toContainText('37 of 37 containers');
+  await expect(page.locator('main')).toContainText("No container shares the host's network");
 });
 
 test('/why says what QuadletHub does, not what others do', async ({ page }) => {

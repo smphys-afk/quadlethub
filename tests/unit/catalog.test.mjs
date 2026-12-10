@@ -48,6 +48,17 @@ const cases = [
   ["cap-add in PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--cap-add=SYS_ADMIN"), /AddCapability=/],
   ["AddCapability=ALL", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nAddCapability=ALL"), /not allowed/],
   ["AddCapability SYS_ADMIN", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nAddCapability=CAP_SYS_ADMIN"), /not allowed/],
+  ["host network by key", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nNetwork=host"), /host's network/],
+  ["host network with options", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nNetwork = host:foo"), /host's network/],
+  ["host PID by PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--pid=host"), /host's pid/],
+  ["host IPC by PodmanArgs, space form", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--init --ipc host"), /host's ipc/],
+  ["host network by PodmanArgs --net", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--net=host"), /host's network/],
+  ["host UTS by key", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--uts=host"), /host's uts/],
+  ["host user namespace by key", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nUserNS=host"), /host's userns/],
+  ["host user namespace by PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--userns=host"), /host's userns/],
+  ["host cgroup namespace", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--cgroupns=host"), /host's cgroupns/],
+  ["joining a namespace by path", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nNetwork=ns:/proc/1/ns/net"), /host's network/],
+  ["host network in a .pod file", async (dir) => { await writeFile(join(dir, "hello", "hello.pod"), "[Pod]\nNetwork=host\n"); }, /hello.pod: .*host's network/],
   ["timer not named qh-<id>-", async (dir) => { await writeFile(join(dir, "hello", "backup.timer"), "[Timer]\nOnCalendar=daily\n"); }, /must be named qh-hello-/],
   ["unpinned Image= in a script", async (dir) => { await writeFile(join(dir, "hello", "job.sh.tmpl"), "Image=docker.io/restic/restic:0.20.0\n"); }, /pinned/],
   ["unknown health", edit("app.yaml", "health: http", "health: maybe"), /health 'maybe'/],
@@ -56,6 +67,7 @@ const cases = [
   ["file secret under a read-only volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:ro\nSecret=hello_admin,target=/conf/key"), /\/conf/],
 ];
 const fine = [
+  ["UserNS=keep-id and a private network", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nUserNS=keep-id\nNetwork=hello.network\nPodmanArgs=--userns=keep-id --network=hello.network")],
   ["file secret with Tmpfs=/run/secrets", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Tmpfs=/run/secrets\nSecret=hello_admin")],
   ["file secret under a writable volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:U\nSecret=hello_admin,target=/conf/key")],
   ["file secret when ReadOnly is off", edit("hello.container", "ReadOnly=true\n", "# ReadOnly off: test\n").bind(null), "Secret=hello_admin,type=env,target=HELLO_ADMIN"],
@@ -67,7 +79,7 @@ for (const [name, fn, extra] of fine) {
       if (extra) await edit("hello.container", extra, "Secret=hello_admin")(d);
     });
     await rm(dir, { recursive: true });
-    assert.ok(!errors.some((e) => /mount point/.test(e)), JSON.stringify(errors));
+    assert.ok(!errors.some((e) => /mount point|host's/.test(e)), JSON.stringify(errors));
   });
 }
 for (const [name, fn, re] of cases) {
@@ -194,4 +206,12 @@ test("rejects: a dump naming a container the app does not have", async () => {
 });
 test("every real app with a Postgres container has a dump", async () => {
   for (const a of await loadCatalog(REAL)) assert.deepEqual(validateApp(a, []).filter((e) => /backup|dump|skip/.test(e)), [], a.id);
+});
+
+// The backup container joins the named Podman network; "host" would put it on the host's network.
+test("backup's network field refuses host", async () => {
+  const backup = (await loadCatalog(new URL("../../catalog", import.meta.url).pathname)).find((a) => a.id === "backup");
+  const re = new RegExp(backup.fields.find((f) => f.id === "network").pattern);
+  for (const bad of ["host", "HOST", "none"]) assert.equal(re.test(bad), false, bad);
+  for (const ok of ["restic-server", "restic-server.network", "hostnet"]) assert.equal(re.test(ok), true, ok);
 });

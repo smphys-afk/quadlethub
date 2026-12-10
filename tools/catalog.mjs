@@ -91,7 +91,22 @@ function privilegeErrors(file, text) {
     if (k === "PodmanArgs" && /--cap-add/.test(v)) errors.push(`${file}: add capabilities with AddCapability=, not --cap-add (the site counts them)`);
     if (k === "AddCapability") for (const c of v.split(/\s+/)) if (BAD_CAPS.has(c.toUpperCase().replace(/^CAP_/, ""))) errors.push(`${file}: AddCapability=${c} is not allowed`);
   }
+  errors.push(...hostNamespaceErrors(file, text));
   return [...new Set(errors)];
+}
+
+// Every container keeps its own namespaces: sharing the host's (or joining one by path) would let it
+// see the host's localhost services, processes or users. Joining another container's (container:x) is fine.
+const NS_FLAG = /--(network|net|pid|ipc|uts|userns|cgroupns)(?:=|\s+)['"]?(host|ns:)/g;
+function hostNamespaceErrors(file, text) {
+  const errors = [];
+  const bad = (ns) => errors.push(`${file}: must not share the host's ${ns} namespace (no host or ns: modes)`);
+  for (const [k, v] of unitKeys(text)) {
+    if (k === "Network" && /^(host(:|$)|ns:)/i.test(v)) bad("network");
+    if (k === "UserNS" && /^(host$|ns:)/i.test(v)) bad("userns");
+    if (k === "PodmanArgs") for (const m of v.matchAll(NS_FLAG)) bad(m[1] === "net" ? "network" : m[1]);
+  }
+  return errors;
 }
 
 export function validateApp(app, all) {
@@ -122,6 +137,7 @@ export function validateApp(app, all) {
     // Timers and their jobs are systemd user units; the name keeps them apart from every other app's.
     if (/\.(service|timer)$/.test(file) && !file.startsWith(`qh-${id}-`)) errors.push(`${file}: a timer or job must be named qh-${id}-<name>.${file.split(".").pop()}`);
     // Scripts that run a container (backups) pin its image like units do; Renovate updates both.
+    if (file.endsWith(".pod")) errors.push(...privilegeErrors(file, text));
     if (!file.endsWith(".container")) {
       for (const line of text.split("\n")) if (line.startsWith("Image=") && !IMAGE.test(line)) errors.push(`${file}: image must be pinned as name:tag@sha256:<digest> (${line})`);
       continue;

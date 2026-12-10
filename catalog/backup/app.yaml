@@ -18,7 +18,7 @@ secrets:
   - {name: heartbeat_url, ask: "Uptime Kuma push URL for a nightly 'backup done' ping (optional: press Enter to skip)", optional: true}
 fields:
   - {id: repository, label: Backup server address, type: string, required: true, pattern: "^rest:https?://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9/_.-]*$", help: "rest:http://<server>:8140/backup/<this machine's name> (see the restic server's README)"}
-  - {id: network, label: Podman network to join (usually empty), type: string, required: false, pattern: "^[a-z0-9][a-z0-9_.-]*$", help: "only when the restic server runs on this same machine: restic-server"}
+  - {id: network, label: Podman network to join (usually empty), type: string, required: false, pattern: "^(?!(host|none)$)[a-z0-9][a-z0-9_.-]*$", help: "only when the restic server runs on this same machine: restic-server"}
 members: []
 files: []
 # Its own cache is not worth backing up.
