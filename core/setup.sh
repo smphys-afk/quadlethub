@@ -49,8 +49,19 @@ systemctl --user show-environment >/dev/null 2>&1 ||
 
 if [ "$uninstall" = 1 ]; then
   say "Removing $QH_NAME"
-  systemctl --user stop "$QH_SERVICE.service" 2>/dev/null || true
-  vols=() nets=()
+  # Stop every unit Quadlet generated for this app, not only the main service: the
+  # -network/-volume/-pod units stay "active (exited)" otherwise, and a later reinstall
+  # would skip recreating what --purge deleted.
+  units=("$QH_SERVICE.service") vols=() nets=()
+  for f in "$units_dir"/*; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f"); base=${base%.*}
+    case "$f" in
+      *.container) units+=("$base.service") ;;
+      *.network|*.volume|*.pod) units+=("$base-${f##*.}.service") ;;
+    esac
+  done
+  systemctl --user stop "${units[@]}" 2>/dev/null || true
   for f in "$units_dir"/*.volume "$units_dir"/*.network; do
     [ -f "$f" ] || continue
     base=$(basename "$f"); base=${base%.*}

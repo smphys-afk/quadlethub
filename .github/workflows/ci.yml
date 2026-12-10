@@ -1,0 +1,121 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1" # weekly: real installs of every app (catches upstream image drift)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - name: Install keepassxc and shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq keepassxc shellcheck
+      - run: npm run test:setup
+      - name: shellcheck
+        run: git ls-files '*.sh' 'tests/setup/stubs/*' | xargs shellcheck
+      # The steps below switch on as later parts of the repo land (site, Python tools, leak scan).
+      - name: Site build and browser tests
+        if: hashFiles('site/package.json') != ''
+        working-directory: site
+        run: npm ci && npm run build && npx playwright install --with-deps chromium && npx playwright test
+      - name: Python tests
+        if: hashFiles('tests/py/**') != ''
+        run: python3 -m pytest tests/py
+      - name: Public leak scan
+        if: hashFiles('tools/scan-generic.sh') != ''
+        run: tools/scan-generic.sh
+
+  quadlet-syntax:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["quay.io/podman/stable:v5.0", "quay.io/podman/stable:latest"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Quadlet dry-run (${{ matrix.image }})
+        env:
+          QH_QUADLET_IMAGE: ${{ matrix.image }}
+          QH_ENGINE: docker
+        run: bash tests/install/quadlet-dryrun.sh
+
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) args=(--base "$PR_BASE") ;;
+            push) if [[ "$PUSH_BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$PUSH_BEFORE" 2>/dev/null; then args=(--all); else args=(--base "$PUSH_BEFORE"); fi ;;
+            *) args=(--all) ;;
+          esac
+          m=$(node tools/changed-apps.mjs "${args[@]}" --matrix)
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          echo "install matrix: $m"
+
+  install:
+    needs: [checks, quadlet-syntax, changes]
+    if: needs.changes.outputs.matrix != '[]'
+    # Runner labels are verified to ship Podman >= 5 (see the first step); arm64 apps run on arm.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    name: install ${{ matrix.app }} (${{ matrix.mode }}, ${{ matrix.arch }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Podman version (must be >= 5)
+        run: |
+          v=$(podman version --format '{{.Client.Version}}')
+          echo "podman $v"
+          [ "${v%%.*}" -ge 5 ] || { echo "::error::runner has Podman $v; QuadletHub needs 5+"; exit 1; }
+      - name: Real install
+        env:
+          APP: ${{ matrix.app }}
+          MODE: ${{ matrix.mode }}
+        run: bash tests/install/run-app.sh "$APP" "$MODE"

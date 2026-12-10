@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC1090  # quadlethub.env is rendered at run time
+# Real install test: render one app, install it with setup.sh, probe it, always uninstall.
+# Usage: tests/install/run-app.sh <id> plain|traefik
+# Values come from tests/install/values/<id>.json. In traefik mode the Traefik entry is
+# installed first (values/traefik.json, --no-acme) and the app is reached through it.
+set -uo pipefail
+
+id=${1:?usage: run-app.sh <id> plain|traefik}
+mode=${2:?usage: run-app.sh <id> plain|traefik}
+case $mode in plain|traefik) ;; *) echo "mode must be plain or traefik" >&2; exit 2 ;; esac
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+values=$root/tests/install/values
+
+# CI preamble: GitHub runners have no lingering user session, so user systemd is not up.
+if [ "${CI:-}" = true ]; then
+  sudo loginctl enable-linger "$USER"
+  XDG_RUNTIME_DIR=/run/user/$(id -u); export XDG_RUNTIME_DIR
+  for _ in $(seq 1 30); do systemctl --user status >/dev/null 2>&1 && break; sleep 1; done
+  systemctl --user status >/dev/null || { echo "user systemd not reachable" >&2; exit 1; }
+fi
+
+work=$(mktemp -d)
+installed=()
+
+render() { # <app-id> [extra render-cli flags...]
+  local app=$1; shift
+  node "$root/tools/render-cli.mjs" --app "$app" --values "$values/$app.json" --out "$work" "$@" >/dev/null
+}
+
+install() { # <app-id>
+  (cd "$work/$1" && QH_NONINTERACTIVE=1 ./setup.sh --yes)
+}
+
+containers() { # <app-id> -> container names from its units
+  grep -h '^ContainerName=' "$work/$1"/units/*.container 2>/dev/null | cut -d= -f2
+}
+
+objects() { # <app-id> -> "kind name" lines for everything the install may create
+  local f n
+  for f in "$work/$1"/units/*.container; do [ -e "$f" ] && echo "container $(grep -m1 '^ContainerName=' "$f" | cut -d= -f2)"; done
+  for f in "$work/$1"/units/*.volume "$work/$1"/units/*.network; do
+    [ -e "$f" ] || continue
+    n=$(grep -m1 -E '^(VolumeName|NetworkName)=' "$f" | cut -d= -f2)
+    echo "${f##*.} ${n:-systemd-$(basename "${f%.*}")}"
+  done
+  (. "$work/$1/quadlethub.env"; for x in $QH_SECRETS_GEN; do echo "secret ${x%%:*}"; done; for x in $QH_SECRETS_ASK; do echo "secret $x"; done)
+}
+
+diagnose() { # <app-id>
+  local svc
+  svc=$(. "$work/$1/quadlethub.env" && echo "$QH_SERVICE")
+  echo "::group::journal $svc"; journalctl --user -u "$svc" -n 200 --no-pager; echo "::endgroup::"
+  for c in $(containers "$1"); do
+    echo "::group::podman logs $c"; podman logs --tail 200 "$c" 2>&1; echo "::endgroup::"
+  done
+}
+
+cleanup() {
+  local i
+  for ((i=${#installed[@]}-1; i>=0; i--)); do
+    (cd "$work/${installed[i]}" && QH_NONINTERACTIVE=1 ./setup.sh --uninstall --purge --yes) || true
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+fail() { echo "FAIL: $*" >&2; diagnose "$id"; exit 1; }
+
+if [ "$mode" = traefik ]; then
+  render traefik --no-acme || fail "render traefik"
+  install traefik || { diagnose traefik; fail "traefik install exited $?"; }
+  installed+=(traefik)
+  render "$id" --traefik --no-acme || fail "render $id"
+else
+  render "$id" || fail "render $id"
+fi
+
+install "$id"; rc=$?
+installed+=("$id")
+[ "$rc" -eq 0 ] || fail "setup.sh exited $rc"
+
+# Probe apps that publish HTTP. setup.sh already waited for health; this is the independent check.
+. "$work/$id/quadlethub.env"
+if [ "$QH_TRAEFIK" = 1 ] && [ -n "$QH_HOSTNAME" ]; then
+  url="https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH"
+  code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" "$url" || true)
+elif [ -n "$QH_PORT" ]; then
+  url="http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)
+else
+  url="" code=""
+fi
+if [ -n "$url" ]; then
+  [ "$code" != 000 ] && [ "$code" -lt 500 ] || fail "$url answered '$code'"
+  echo "OK: $url -> $code"
+fi
+
+# Uninstall now (not only in the trap) so leftovers can be asserted.
+expect_gone=$(for a in "${installed[@]}"; do objects "$a"; done)
+cleanup
+trap - EXIT
+present=$( { podman ps -a --format 'container {{.Names}}'
+             podman volume ls --format 'volume {{.Name}}'
+             podman network ls --format 'network {{.Name}}'
+             podman secret ls --format 'secret {{.Name}}'; } | sort -u)
+left=$(comm -12 <(echo "$expect_gone" | sort -u) <(echo "$present"))
+[ -z "$left" ] || { echo "FAIL: left behind after --purge:" >&2; echo "$left" >&2; exit 1; }
+echo "PASS: $id ($mode)"

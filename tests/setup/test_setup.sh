@@ -47,7 +47,10 @@ test_traefik_files() { new_case '"traefik":true,"subdomain":"hi","domain":"myhom
 test_uninstall() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd"; : > "$STUB_LOG"; rc=$(run --uninstall)
   ok uninstall '[ "$rc" = 0 ] && [ ! -e "$U/hello" ] && [ ! -e "$HOME/.config/quadlethub/apps/hello.env" ] && grep -q "stop hello.service" "$STUB_LOG" && grep -q daemon-reload "$STUB_LOG" && ! grep -q "secret rm" "$STUB_LOG" && ! grep -q "volume rm" "$STUB_LOG"'
   run >/dev/null; : > "$STUB_LOG"; rc=$(run --uninstall --purge)
-  ok purge '[ "$rc" = 0 ] && grep -q "secret rm hello_admin" "$STUB_LOG" && grep -q "network rm -f hello" "$STUB_LOG"'; }
+  ok purge '[ "$rc" = 0 ] && grep -q "secret rm hello_admin" "$STUB_LOG" && grep -q "network rm -f hello" "$STUB_LOG"';
+  # The generated network unit stays "active (exited)" unless stopped; a reinstall after
+  # --purge would then skip recreating the network and fail ("network not found").
+  ok uninstall-stops-network-unit 'grep -q "^systemctl --user stop.* hello-network.service" "$STUB_LOG"'; }
 test_unhealthy() { new_case; export STUB_HTTP_CODE=000; rc=$(run)
   ok unhealthy '[ "$rc" = 4 ] && grep -q "journalctl --user -u hello.service" "$T/err"'; }
 
