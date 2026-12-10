@@ -12,10 +12,14 @@ case "$1 $2" in
     n=$(cat "$STUB_DIR/pulls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB_DIR/pulls"
     [ "$n" -gt "${STUB_PULL_FAILS:-0}" ] ;;
   # Backups (catalog/backup): a dump is "podman exec -i <container> sh -c <cmd>"; STUB_EXEC_FAIL=<container> fails it.
-  "exec -i") [ "$3" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$3" ;;
+  # Like real "podman exec -i", it forwards (and so drains) stdin.
+  "exec -i") cat >/dev/null; [ "$3" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$3" ;;
+  "exec "*) [ "$2" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$2" ;;
+  "container exists") true ;;
   # restic runs in "podman run"; it reads a dump from stdin. "cat config" fails while STUB_RESTIC_NEW=1 (no repo yet).
   "run --rm") [[ " $* " == *" --stdin "* ]] && cat >/dev/null
     [[ " $* " == *" cat config "* ]] && [ "${STUB_RESTIC_NEW:-0}" = 1 ] && exit 1
+    [[ " $* " == *" init"* ]] && [ "${STUB_RESTIC_INIT_FAIL:-0}" = 1 ] && exit 1
     [[ " $* " == *" backup --"* ]] && [ "${STUB_RESTIC_FAIL:-0}" = 1 ] && exit 1
     true ;;
   "secret inspect") v=$(grep "^${*: -1}=" "$STUB_DIR/secrets" 2>/dev/null | cut -d= -f2-); [ -n "$v" ] && echo "$v" ;;

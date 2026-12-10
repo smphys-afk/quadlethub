@@ -61,6 +61,19 @@ The same hardened restic container the backups use, with your two passwords as P
       r -v navidrome-data:/data/navidrome-data "$IMG" restore --tag volumes latest --target / --include /data/navidrome-data
       systemctl --user start navidrome
 
+Restic restores the newest snapshot with `latest`. To take an older one (say the last night went
+wrong): `r "$IMG" snapshots --tag immich.pgdump`, then use its ID instead of `latest`.
+
+## Restore on a new machine
+
+A reinstalled or replaced machine gets a **new** repository password, which cannot open the old
+backups. Before running this entry's `./setup.sh` there, put back the saved one:
+
+    read -r -s pw && printf '%s' "$pw" | podman secret create backup_repository_password -
+    ./setup.sh          # keeps that secret; asks for the server password as usual
+
+Then install the apps again (each with its own `setup.sh`), stop each one, and restore as above.
+
 ## Old backups
 
 The restic server is append-only: this machine can add backups but never delete them (a hacked machine
@@ -79,3 +92,6 @@ timer dead, the machine off). Add or change it later: `podman secret rm backup_h
 ## Remove
 
     ./setup.sh --uninstall          # stops the nightly job; your backups stay on the server
+
+Do **not** use `--purge` unless the repository password is saved elsewhere: purge deletes it, and
+without it nobody can read the backups.

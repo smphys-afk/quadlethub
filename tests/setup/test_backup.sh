@@ -8,7 +8,7 @@ fails=0; passed=0
 
 new_case() {   # the backup entry rendered, plus two installed apps (a volume-only one, one with a dump)
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; : > "$STUB_LOG"
-  unset STUB_EXEC_FAIL STUB_RESTIC_NEW STUB_RESTIC_FAIL XDG_CONFIG_HOME
+  unset STUB_EXEC_FAIL STUB_RESTIC_NEW STUB_RESTIC_FAIL STUB_RESTIC_INIT_FAIL XDG_CONFIG_HOME
   echo '{"tz":"UTC","mem":"512m","repository":"rest:http://srv.lan:8140/backup/pc"}' > "$T/v.json"
   node "$ROOT/tools/render-cli.mjs" --app backup --values "$T/v.json" --out "$T/pkg" >/dev/null || exit 1
   B="$T/pkg/backup/config/backup.sh"
@@ -22,7 +22,7 @@ ok() { if eval "$2"; then passed=$((passed+1)); else echo "FAIL $1: $2"; echo "-
 
 test_backs_up_every_installed_app() { new_case; rc=$(run)
   ok all '[ "$rc" = 0 ] && grep -q "backup OK" "$T/out"'
-  ok dump 'grep -q "^podman exec -i vaultwarden sh -c cat /data/x | gzip$" "$STUB_LOG" && grep -q -- "--stdin-filename vaultwarden.sqlite .*--tag vaultwarden.sqlite" "$STUB_LOG"'
+  ok dump 'grep -q "^podman exec vaultwarden sh -c cat /data/x | gzip$" "$STUB_LOG" && grep -q -- "--stdin-filename vaultwarden.sqlite .*--tag vaultwarden.sqlite" "$STUB_LOG"'
   ok volumes 'grep -q -- "-v navidrome-data:/data/navidrome-data:ro" "$STUB_LOG" && grep -q -- "-v vaultwarden-data:/data/vaultwarden-data:ro" "$STUB_LOG"'
   ok hardened 'grep -q -- "--read-only" "$STUB_LOG" && grep -q -- "--cap-drop ALL" "$STUB_LOG" && grep -q -- "--security-opt no-new-privileges" "$STUB_LOG"'
   ok one-cap-only '[ "$(grep -o -- "--cap-add [A-Z_]*" "$STUB_LOG" | sort -u)" = "--cap-add DAC_READ_SEARCH" ]  # /why names exactly this'
@@ -41,6 +41,18 @@ test_no_heartbeat_without_url() { new_case; rc=$(run)
   ok hb-none '[ "$rc" = 0 ] && ! grep -q "^curl" "$STUB_LOG"'; }
 test_new_repository_is_initialised() { new_case; export STUB_RESTIC_NEW=1; rc=$(run --check)
   ok init '[ "$rc" = 0 ] && grep -q "@sha256:[0-9a-f]* init$" "$STUB_LOG" && ! grep -q "@sha256:[0-9a-f]* backup " "$STUB_LOG"'; }
+
+test_every_dump_of_an_app_runs() { new_case   # review C1: the first dump must not swallow the list
+  printf "QH_APP='nextcloud'\nQH_VOLUMES='nextcloud-data'\nQH_BACKUP_DUMPS='nextcloud.pgdump|nextcloud-db|pg_dump x\nnextcloud-roles.sql|nextcloud-db|pg_dumpall y'\n" > "$HOME/.config/quadlethub/apps/nextcloud.env"
+  rc=$(run)
+  ok both-dumps '[ "$rc" = 0 ] && grep -q -- "--stdin-filename nextcloud.pgdump" "$STUB_LOG" && grep -q -- "--stdin-filename nextcloud-roles.sql" "$STUB_LOG"'; }
+test_failed_dump_is_not_stored() { new_case; export STUB_EXEC_FAIL=vaultwarden; rc=$(run)   # review I1
+  ok killed-before-eof '[ "$rc" = 1 ] && grep -q "^podman kill qh-backup-vaultwarden.sqlite" "$STUB_LOG" && grep -q -- "--name qh-backup-vaultwarden.sqlite" "$STUB_LOG"'; }
+test_old_manifest_fails_loudly() { new_case   # review I2: installed before backups existed
+  printf "QH_APP='immich'\nQH_SERVICE='immich-server'\n" > "$HOME/.config/quadlethub/apps/immich.env"; rc=$(run)
+  ok old-manifest '[ "$rc" = 1 ] && grep -q "immich was installed by an older QuadletHub" "$T/out" && grep -q -- "-v navidrome-data:" "$STUB_LOG"'; }
+test_init_failure_names_password() { new_case; export STUB_RESTIC_NEW=1 STUB_RESTIC_INIT_FAIL=1; rc=$(run --check)   # review I3
+  ok init-msg '[ "$rc" = 1 ] && grep -q "repository password" "$T/out"'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "backup.sh tests: $passed passed, $fails failed"

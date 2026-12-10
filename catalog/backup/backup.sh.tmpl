@@ -36,26 +36,44 @@ restic_in() {  # restic_in [podman args...] -- <restic args...>
 
 if ! restic_in -- cat config >/dev/null 2>&1; then
   echo "== creating the repository (first run)"
-  restic_in -- init || { echo "could not reach or create $repository"; exit 1; }
+  restic_in -- init || { echo "could not reach or create $repository. If the server answers, the repository
+probably exists already with another repository password (a reinstalled machine?): restore the saved one
+first, as the README's 'Restore on a new machine' shows."; exit 1; }
 fi
 [ "${1:-}" = --check ] && { echo "backup server OK"; exit 0; }
+
+# A dump streams into restic, which stores whatever arrived once its input ends. If the dump fails, restic
+# is killed while its input is still open, so a truncated file is never stored as the newest one.
+dump_into_restic() {  # <app> <file> <container> <cmd>
+  local name="qh-backup-$2" rc
+  {
+    podman exec "$3" sh -c "$4" </dev/null; rc=$?
+    if [ "$rc" != 0 ]; then
+      for _ in $(seq 20); do podman container exists "$name" && break; sleep 0.5; done
+      podman kill "$name" >/dev/null 2>&1
+      exit "$rc"
+    fi
+  } | restic_in --name "$name" -- backup --stdin --stdin-filename "$2" --host "$host" --tag dump --tag "$1" --tag "$2"
+}
 
 failed=0 volumes=()
 for m in "$apps"/*.env; do
   [ -f "$m" ] || continue
+  if ! grep -q '^QH_VOLUMES=' "$m"; then
+    echo "== $(basename "$m" .env) was installed by an older QuadletHub: NOT backed up. Download it again and run its setup.sh."
+    failed=1; continue
+  fi
+  app="" vols="" dumps=""
   # shellcheck disable=SC1090  # an installed app's manifest, written by its setup.sh
-  eval "$(. "$m"; printf 'app=%q vols=%q dumps=%q\n' "$QH_APP" "${QH_VOLUMES:-}" "${QH_BACKUP_DUMPS:-}")"
-  # shellcheck disable=SC2154  # set by the eval above
+  eval "$(. "$m"; printf 'app=%q vols=%q dumps=%q\n' "$QH_APP" "${QH_VOLUMES:-}" "${QH_BACKUP_DUMPS:-}")" ||
+    { echo "== cannot read $m"; failed=1; continue; }
   for v in $vols; do volumes+=("$v"); done
-  while IFS='|' read -r file container cmd; do
+  # fd 3: nothing inside the loop can swallow the list
+  while IFS='|' read -r -u 3 file container cmd; do
     [ -n "$file" ] || continue
     echo "== $app: dump $file"
-    # pipefail: a failing dump fails the backup instead of storing a truncated file
-    if ! podman exec -i "$container" sh -c "$cmd" \
-        | restic_in -- backup --stdin --stdin-filename "$file" --host "$host" --tag dump --tag "$app" --tag "$file"; then
-      echo "   dump $file FAILED"; failed=1
-    fi
-  done <<< "$dumps"
+    dump_into_restic "$app" "$file" "$container" "$cmd" || { echo "   dump $file FAILED (not stored)"; failed=1; }
+  done 3<<< "$dumps"
 done
 if [ "${#volumes[@]}" -gt 0 ]; then
   vargs=() paths=()
