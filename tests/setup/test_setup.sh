@@ -9,7 +9,7 @@ fails=0; passed=0
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
   unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
-  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT
+  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
@@ -31,7 +31,7 @@ test_fresh_install() { new_case; rc=$(run); U="$HOME/.config/containers/systemd"
   ok order 'grep -n "daemon-reload\|restart hello.service" "$STUB_LOG" | head -1 | grep -q daemon-reload && grep -q "restart hello.service" "$STUB_LOG"'
   ok url 'grep -q "http://192.0.2.10:8999" "$T/out"'
   ok nosecretleak '! grep -q "$(cut -d= -f2 "$STUB_DIR/secrets")" "$T/out" "$T/err" "$STUB_LOG"'; }
-test_rerun_keeps_secrets() { new_case; run >/dev/null; : > "$STUB_LOG"; export STUB_ACTIVE=1; rc=$(run --yes)
+test_rerun_keeps_secrets() { new_case; run >/dev/null; : > "$STUB_LOG"; export STUB_ACTIVE=1 STUB_TRAEFIK_NETS="traefik hello"; rc=$(run --yes)
   ok rerun '[ "$rc" = 0 ] && ! grep -q "secret create" "$STUB_LOG"'; }
 test_rerun_active_port_is_ours() { new_case; run >/dev/null; export STUB_ACTIVE=1 STUB_SS='LISTEN 0 4096 0.0.0.0:8999 0.0.0.0:* users:(("rootlessport",pid=7,fd=4))'; rc=$(run)
   ok ownport '[ "$rc" = 0 ]'; }
@@ -148,13 +148,14 @@ test_first_run_fails_no_start() { new_case; add_first_run 1; rc=$(run); U="$HOME
 # A reinstall with fewer parts (a member unticked, Traefik turned off) removes what the new download
 # no longer has: otherwise the old unit keeps running and the old route stays live.
 test_reinstall_removes_dropped_unit() { new_case; add_db; run >/dev/null; U="$HOME/.config/containers/systemd"
-  rm "$PKG/units/hello-db.container"; : > "$STUB_LOG"; export STUB_ACTIVE=1; rc=$(run --yes)
+  rm "$PKG/units/hello-db.container"; : > "$STUB_LOG"; export STUB_ACTIVE=1 STUB_TRAEFIK_NETS="traefik hello"; rc=$(run --yes)
   ok dropped-unit '[ "$rc" = 0 ] && [ ! -e "$U/hello/hello-db.container" ] && [ -f "$U/hello/hello.container" ]'
   ok dropped-unit-stopped 'a=$(grep -n "^systemctl --user stop hello-db.service" "$STUB_LOG" | head -1 | cut -d: -f1); b=$(grep -n daemon-reload "$STUB_LOG" | head -1 | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]'; }
 test_reinstall_traefik_off_removes_route() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1; run >/dev/null
   U="$HOME/.config/containers/systemd"; R="$HOME/.config/quadlethub/traefik/dynamic/hello.yml"
-  rm -rf "$PKG/traefik"; sed -i 's/^QH_TRAEFIK=.*/QH_TRAEFIK=0/' "$PKG/quadlethub.env"; : > "$STUB_LOG"; export STUB_ACTIVE=1; rc=$(run --yes)
-  ok traefik-off '[ "$rc" = 0 ] && [ ! -e "$U/traefik.container.d/hello.conf" ] && [ ! -e "$R" ] && grep -q "restart traefik.service" "$STUB_LOG"'; }
+  rm -rf "$PKG/traefik"; sed -i 's/^QH_TRAEFIK=.*/QH_TRAEFIK=0/' "$PKG/quadlethub.env"; : > "$STUB_LOG"; export STUB_ACTIVE=1 STUB_TRAEFIK_NETS="traefik hello"; rc=$(run --yes)
+  ok traefik-off '[ "$rc" = 0 ] && [ ! -e "$U/traefik.container.d/hello.conf" ] && [ ! -e "$R" ] && ! grep -q "restart traefik.service" "$STUB_LOG"'
+  ok traefik-off-leaves 'grep -q "podman network disconnect hello traefik" "$STUB_LOG"'; }
 test_no_first_run() { new_case; rc=$(run)
   ok nofirstrun '[ "$rc" = 0 ] && ! grep -q "^firstrun" "$STUB_LOG"'; }
 
@@ -198,7 +199,7 @@ test_timer_installed() { new_case; add_timer; rc=$(run)
   ok timer-after-app 'a=$(grep -n "restart hello.service" "$STUB_LOG" | cut -d: -f1); b=$(grep -n "enable --now qh-hello-job.timer" "$STUB_LOG" | cut -d: -f1); [ -n "$b" ] && [ "$a" -lt "$b" ]'; }
 test_timer_uninstall() { new_case; add_timer; run >/dev/null; : > "$STUB_LOG"; rc=$(run --uninstall)
   ok timer-uninstall '[ "$rc" = 0 ] && grep -q "disable --now qh-hello-job.timer" "$STUB_LOG" && [ ! -e "$(SU)/qh-hello-job.timer" ] && [ ! -e "$(SU)/qh-hello-job.service" ]'; }
-test_timer_dropped_on_reinstall() { new_case; add_timer; run >/dev/null; rm -rf "$PKG/systemd"; : > "$STUB_LOG"; export STUB_ACTIVE=1; rc=$(run --yes)
+test_timer_dropped_on_reinstall() { new_case; add_timer; run >/dev/null; rm -rf "$PKG/systemd"; : > "$STUB_LOG"; export STUB_ACTIVE=1 STUB_TRAEFIK_NETS="traefik hello"; rc=$(run --yes)
   ok timer-dropped '[ "$rc" = 0 ] && grep -q "disable --now qh-hello-job.timer" "$STUB_LOG" && [ ! -e "$(SU)/qh-hello-job.timer" ]'; }
 test_timer_other_app_untouched() { new_case; add_timer; mkdir -p "$(SU)"; echo x > "$(SU)/qh-hello-extra-job.timer"; run >/dev/null; rc=$(run --uninstall)
   ok timer-other-app '[ -f "$(SU)/qh-hello-extra-job.timer" ]'; }
@@ -231,6 +232,22 @@ test_health_expect() { new_case; printf "QH_HEALTH_EXPECT='Healthy'\n" >> "$PKG/
   new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_HTTP_BODY=Degraded
   printf "QH_HEALTH_EXPECT='Healthy'\n" >> "$PKG/quadlethub.env"; rc=$(run)
   ok expect-traefik '[ "$rc" = 4 ]'; }
+
+# A running Traefik joins (and leaves) an app's network live: restarting it would cut every site for seconds.
+test_traefik_joins_live() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_ACTIVE=1; rc=$(run)
+  ok live-join '[ "$rc" = 0 ] && ! grep -q "restart traefik.service" "$STUB_LOG" && grep -q "podman network connect hello traefik" "$STUB_LOG"'
+  ok live-join-order '[ "$(grep -n "start hello-network.service" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "network connect hello" "$STUB_LOG" | cut -d: -f1)" ]'
+  ok live-join-dropin '[ -f "$HOME/.config/containers/systemd/traefik.container.d/hello.conf" ]'; }
+test_traefik_already_joined() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_ACTIVE=1 STUB_TRAEFIK_NETS="traefik hello"; rc=$(run)
+  ok joined '[ "$rc" = 0 ] && ! grep -q "network connect" "$STUB_LOG" && ! grep -q "restart traefik.service" "$STUB_LOG"'; }
+test_traefik_leaves_live() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_ACTIVE=1; run >/dev/null
+  export STUB_TRAEFIK_NETS="traefik hello"; : > "$STUB_LOG"; rc=$(run --uninstall --purge)
+  ok live-leave '[ "$rc" = 0 ] && ! grep -q "restart traefik.service" "$STUB_LOG" && grep -q "podman network disconnect hello traefik" "$STUB_LOG"'
+  ok live-leave-order '[ "$(grep -n "network disconnect hello" "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n "podman network rm" "$STUB_LOG" | head -1 | cut -d: -f1)" ]'
+  # Traefik's unit Requires= the app's network unit (from the drop-in): stopping that unit first would stop Traefik.
+  # So the drop-in goes and systemd reloads before any of the app's units stop.
+  first_stop=$(grep -n "systemctl --user stop" "$STUB_LOG" | head -1 | cut -d: -f1)
+  ok leave-before-stop '[ "$(grep -n "daemon-reload" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$first_stop" ] && [ "$(grep -n "network disconnect hello" "$STUB_LOG" | cut -d: -f1)" -lt "$first_stop" ]'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"

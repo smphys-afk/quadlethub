@@ -37,6 +37,14 @@ qh="$config/quadlethub"
 route="$qh/traefik/dynamic/$QH_APP.yml"
 app_config="$qh/$QH_APP"
 manifest="$qh/apps/$QH_APP.env"
+# Traefik reaches an app over the app's own network. A drop-in (traefik.container.d/<app>.conf) joins it
+# whenever Traefik starts; a Traefik that is already running joins and leaves live instead, because a
+# restart would take every site behind it offline for a few seconds.
+app_net() { local f="$units_dir/$QH_APP.network" n=""; [ -f "$f" ] && n=$(sed -n 's/^NetworkName=//p' "$f" | head -1); echo "${n:-systemd-$QH_APP}"; }
+traefik_running() { systemctl --user is-active --quiet traefik.service; }
+traefik_on() { podman inspect traefik --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null | tr ' ' '\n' | grep -qxF -- "$1"; }
+traefik_join() { systemctl --user start "$QH_APP-network.service"; traefik_on "$1" || podman network connect "$1" traefik; }
+traefik_leave() { if traefik_running && traefik_on "$1"; then podman network disconnect "$1" traefik >/dev/null 2>&1 || true; fi; }
 # Timers and their jobs (backups, heartbeats) are plain systemd user units; the list file records which
 # ones this app installed, so uninstall and reinstall never touch another app's units.
 sysd="$config/systemd/user"
@@ -88,7 +96,7 @@ if [ "$uninstall" = 1 ]; then
   # Stop every unit Quadlet generated for this app, not only the main service: the
   # -network/-volume/-pod units stay "active (exited)" otherwise, and a later reinstall
   # would skip recreating what --purge deleted.
-  units=("$QH_SERVICE.service") vols=() nets=()
+  units=("$QH_SERVICE.service") vols=() nets=() net=$(app_net)
   for f in "$units_dir"/*; do
     [ -f "$f" ] || continue
     base=$(basename "$f"); base=${base%.*}
@@ -97,6 +105,9 @@ if [ "$uninstall" = 1 ]; then
       *.network|*.volume|*.pod) units+=("$base-${f##*.}.service") ;;
     esac
   done
+  # Traefik first lets go of the app: the drop-in makes Traefik's unit Require the app's network unit, so
+  # stopping that unit while the drop-in is loaded would stop Traefik, and every site with it.
+  if [ -f "$dropin" ]; then rm -f "$dropin" "$route"; systemctl --user daemon-reload; traefik_leave "$net"; fi
   # One by one: a single unit that is not loaded (a pod app's service name is the pod's host name, not
   # a unit) makes one combined "systemctl stop" fail and stop nothing at all.
   for u in "${units[@]}"; do systemctl --user stop "$u" 2>/dev/null || true; done
@@ -106,7 +117,6 @@ if [ "$uninstall" = 1 ]; then
     named=$(sed -n 's/^\(VolumeName\|NetworkName\)=//p' "$f" | head -1)
     case "$f" in *.volume) vols+=("${named:-systemd-$base}") ;; *) nets+=("${named:-systemd-$base}") ;; esac
   done
-  had_dropin=0; [ -f "$dropin" ] && had_dropin=1
   if [ "$QH_APP" = traefik ]; then
     # dynamic/ holds the routes of the apps still installed behind Traefik: keep it, so a
     # reinstalled Traefik serves them again. Remove only the files this download installed.
@@ -125,7 +135,6 @@ if [ "$uninstall" = 1 ]; then
   for u in "${units[@]}"; do systemctl --user reset-failed "$u" 2>/dev/null || true; done
   # The last app behind Traefik leaves an empty drop-in folder.
   rmdir "$(dirname "$dropin")" 2>/dev/null || true
-  [ "$had_dropin" = 1 ] && systemctl --user restart traefik.service || true
   # Homepage lets go of the app's network before --purge deletes it.
   [ "$had_hp" = 1 ] && systemctl --user restart homepage.service || true
   if [ "$purge" = 1 ]; then
@@ -355,7 +364,9 @@ elif [ -n "${QH_MONITOR:-}" ] && hp_wants_list; then hp_sync; hp_join=1; fi
 
 say "Starting $QH_NAME"
 systemctl --user daemon-reload
-{ [ -d "$here/traefik/dynamic" ] || [ "$traefik_dropped" = 1 ]; } && systemctl --user restart traefik.service
+if [ -d "$here/traefik/dynamic" ]; then
+  if traefik_running; then traefik_join "$(app_net)"; else systemctl --user restart traefik.service; fi
+elif [ "$traefik_dropped" = 1 ]; then traefik_leave "$(app_net)"; fi
 [ "$hp_join" = 1 ] && systemctl --user restart homepage.service
 # Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
 # are never restarted one by one (restarting the pod under them makes members that Require each other

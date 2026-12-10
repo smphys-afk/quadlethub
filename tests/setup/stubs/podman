@@ -16,6 +16,8 @@ case "$1 $2" in
   "exec -i") cat >/dev/null; [ "$3" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$3" ;;
   "exec "*) [ "$2" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$2" ;;
   "container exists") true ;;
+  # The networks the running Traefik is on (STUB_TRAEFIK_NETS, space separated).
+  "inspect traefik") echo "${STUB_TRAEFIK_NETS:-traefik}" ;;
   # restic runs in "podman run"; it reads a dump from stdin. "cat config" fails while STUB_RESTIC_NEW=1 (no repo yet).
   "run --rm") [[ " $* " == *" --stdin "* ]] && cat >/dev/null
     [[ " $* " == *" cat config "* ]] && [ "${STUB_RESTIC_NEW:-0}" = 1 ] && exit 1
