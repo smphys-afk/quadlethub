@@ -22,3 +22,5 @@ backup:
   dumps:
     - {file: vaultwarden.sqlite, container: vaultwarden, command: "/vaultwarden backup >&2 && f=$(ls -t /data/db_*.sqlite3 | head -n1) && cat \"$f\" && rm \"$f\""}
 hidden: false
+# Sign-up is off: without this a new user opens the address and finds no way in (seen in the live test).
+next: "sign-up is off, so nobody can make an account yet. To make the first accounts, follow 'First accounts' in README.md (open a short sign-up window, then close it)."

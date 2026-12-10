@@ -199,3 +199,9 @@ test("next: a one-line hint, rendered with the form's values, for setup.sh's las
   assert.equal(env(t, "QH_NEXT"), "'Make the admin first: https://hi.myhome.duckdns.org:8443/signup/setup'");
   assert.equal(env(buildPackage(hello, base, SETUP), "QH_NEXT"), "''");
 });
+
+test("vaultwarden tells the user how to make the first account", async () => {
+  const vw = (await loadCatalog(new URL("../../catalog", import.meta.url).pathname)).find((a) => a.id === "vaultwarden");
+  const f = buildPackage(vw, { tz: "UTC", mem: "256m", traefik: true, subdomain: "vault", domain: "myhome" }, SETUP);
+  assert.match(f["vaultwarden/quadlethub.env"], /^QH_NEXT=.*First accounts.*README\.md/m);
+});
