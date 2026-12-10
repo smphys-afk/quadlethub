@@ -5,6 +5,8 @@ const pagesToTest = [
   { name: 'Homepage', path: '/quadlethub/' },
   { name: 'Apps', path: '/quadlethub/apps' },
   { name: 'App page', path: '/quadlethub/apps/hello' },
+  { name: 'Docs', path: '/quadlethub/docs' },
+  { name: 'Getting started', path: '/quadlethub/docs/getting-started' },
 ];
 
 test.describe('Accessibility', () => {

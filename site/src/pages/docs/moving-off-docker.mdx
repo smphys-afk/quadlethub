@@ -1,0 +1,16 @@
+---
+layout: ../../layouts/DocsLayout.astro
+title: Moving off Docker
+description: Moving an app's data from a Docker container to its QuadletHub setup, by hand.
+---
+
+Moving an app's data from a Docker container to its QuadletHub setup, by hand.
+
+This chapter will cover:
+
+- Stop the Docker container.
+- Copy its data into the Podman volume (`podman volume import` or `podman unshare cp`), with notes where file ownership matters.
+- Start the QuadletHub service and check it.
+- Remove Docker when everything has moved.
+
+> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.

@@ -1,0 +1,63 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Container from '../components/Container.astro';
+import { docsNav } from '../data/navigation';
+import { url } from '../lib/url';
+
+interface Props {
+  frontmatter?: { title: string; description: string };
+  title?: string;
+  description?: string;
+}
+const fm = Astro.props.frontmatter ?? { title: Astro.props.title ?? '', description: Astro.props.description ?? '' };
+const here = Astro.url.pathname.replace(/\/$/, '');
+const i = docsNav.findIndex((d) => url(d.href) === here);
+const prev = i > 0 ? docsNav[i - 1] : undefined;
+const next = i >= 0 && i < docsNav.length - 1 ? docsNav[i + 1] : undefined;
+---
+
+<BaseLayout title={fm.title} description={fm.description}>
+  <Header />
+  <main id="main-content" class="flex-1 py-12">
+    <Container>
+      <div class="grid gap-10 lg:grid-cols-[14rem_1fr]">
+        <nav aria-label="Setup guide" class="text-sm">
+          <p class="font-semibold text-text-base"><a href={url('/docs')} class="hover:underline">Setup guide</a></p>
+          <ul class="mt-3 space-y-1">
+            {
+              docsNav.map((d) => (
+                <li>
+                  <a
+                    href={url(d.href)}
+                    aria-current={url(d.href) === here ? 'page' : undefined}
+                    class:list={[
+                      'block rounded-md px-2 py-1.5',
+                      url(d.href) === here ? 'bg-primary/10 text-primary-light font-medium' : 'text-text-muted hover:text-text-base',
+                    ]}
+                  >
+                    {d.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+        <article class="prose-docs min-w-0 max-w-3xl">
+          <h1>{fm.title}</h1>
+          <slot />
+          {
+            (prev || next) && (
+              <nav aria-label="Chapters" class="not-prose mt-12 flex justify-between gap-4 border-t border-border pt-6 text-sm">
+                {prev ? <a href={url(prev.href)}>← {prev.label}</a> : <span />}
+                {next && <a href={url(next.href)}>{next.label} →</a>}
+              </nav>
+            )
+          }
+        </article>
+      </div>
+    </Container>
+  </main>
+  <Footer />
+</BaseLayout>

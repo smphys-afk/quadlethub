@@ -1,0 +1,122 @@
+---
+layout: ../../layouts/DocsLayout.astro
+title: Getting started
+description: What QuadletHub gives you, how to check your machine, and how an app goes from a form to a running service.
+---
+
+QuadletHub gives you ready-made, hardened setups for self-hosted apps that run on **rootless
+Podman** and are managed by **systemd**. You fill in a short form for an app, download a zip, and
+run one script. No Docker, no root, no compose file to maintain.
+
+This guide is for people who run apps with Docker today, or who are starting fresh on an old PC, a
+mini PC or a Raspberry Pi. It goes in order: check the machine, install Podman 5, learn the few
+rootless basics, move your apps over, then optionally add HTTPS with Traefik.
+
+## What you get
+
+Every app setup has the same safe defaults, so you do not have to learn them first:
+
+- **Rootless:** containers run as your normal user. A broken or hostile app cannot become root on
+  the machine.
+- **Read-only container filesystem:** the app's image cannot be changed while it runs. Data lives
+  in named Podman volumes.
+- **No capabilities, no new privileges:** all Linux capabilities are dropped.
+- **Pinned images:** each image is pinned by its `sha256` digest, so you run exactly what was
+  tested, until you choose to update.
+- **systemd units (Quadlets):** apps start at boot, restart when they crash, and log to the
+  journal.
+
+A *Quadlet* is a small text file (for example `jellyfin.container`) that Podman turns into a
+systemd service. QuadletHub writes these files for you.
+
+## Step 1: check your machine
+
+Log in as the user who will run the apps (not root), then run the check script. It only reads
+information and changes nothing:
+
+```bash
+curl -fsSL https://smphys-afk.github.io/quadlethub/check.sh | bash
+```
+
+If you prefer to read it first, download it, look at it, then run it:
+
+```bash
+curl -fsSLO https://smphys-afk.github.io/quadlethub/check.sh
+less check.sh
+bash check.sh
+```
+
+A ready machine prints something like this:
+
+```text
+Arch: x86_64
+AVX: no (fine: QuadletHub apps are tested without AVX)
+RAM: 7.7 GB
+Distro: Debian GNU/Linux 13 (trixie)
+Podman: 5.4.2 (ok)
+systemd user session: ok
+Linger: on
+READY
+```
+
+### What each line means
+
+| Line | What it tells you | If it is a problem |
+| --- | --- | --- |
+| **Arch** | `x86_64` (normal PCs) or `aarch64` (ARM, e.g. Raspberry Pi 4/5). | Each app page says if it is x86 only. |
+| **AVX** | Whether the CPU has AVX instructions. Many older CPUs (and some Celerons and Pentiums) do not. | Not a problem: QuadletHub apps are tested without AVX. |
+| **RAM** | Total memory. | Each app lists its minimum RAM; add them up for the apps you plan to run. |
+| **Distro** | Your Linux distribution. | Chapter 2 has install steps per distro. |
+| **Podman** | The installed Podman version. QuadletHub needs **5.0 or newer**. | See [Install Podman 5](/quadlethub/docs/install-podman). |
+| **systemd user session** | Whether your user has its own systemd, which runs the apps. | Usually means you used `su`; log in directly (SSH or desktop). See [Rootless basics](/quadlethub/docs/rootless-basics). |
+| **Linger** | Whether your apps keep running after you log out and start at boot. | The script prints the one command to fix it. |
+
+The last line is either `READY`, or `NOT READY:` followed by each reason and the page to read.
+
+### Turning on linger
+
+Without *linger*, systemd stops your apps when you log out and does not start them at boot. This is
+the only step that needs `sudo`, and you only do it once:
+
+```bash
+sudo loginctl enable-linger $USER
+```
+
+## Step 2: install an app
+
+1. Open [Apps](/quadlethub/apps) and pick one.
+2. Fill in the form. The defaults are fine for most people: the time zone comes from your browser,
+   and the port is the app's usual one. The preview shows every file that goes into the zip.
+3. Click **Download zip**. The zip is made in your browser; nothing is sent anywhere.
+4. Copy the zip to the machine and run:
+
+```bash
+unzip jellyfin.zip && cd jellyfin && ./setup.sh
+```
+
+`setup.sh` checks Podman and the port, creates any passwords the app needs as Podman secrets,
+installs the Quadlet files into `~/.config/containers/systemd/`, starts the app and waits until it
+answers. At the end it prints the address to open.
+
+### Saving passwords in KeePassXC
+
+If you keep passwords in KeePassXC, let `setup.sh` store the generated ones there too. It asks for
+the database's master password once and never saves it:
+
+```bash
+./setup.sh --kdbx ~/Passwords.kdbx
+```
+
+### Running it again, and removing it
+
+- Run `./setup.sh` again after changing settings: existing passwords and data are kept. If you
+  edited an installed file by hand, it asks before replacing it and keeps a backup.
+- `./setup.sh --uninstall` stops and removes the app but keeps its data and passwords.
+- `./setup.sh --uninstall --purge` also deletes its volumes, networks and passwords.
+
+## Where to go next
+
+- Coming from Docker? Read [Moving off Docker](/quadlethub/docs/moving-off-docker).
+- Want `https://jellyfin.yourname.duckdns.org` instead of a port number? Read
+  [Traefik and DuckDNS](/quadlethub/docs/traefik-duckdns).
+- Something went wrong? See [Troubleshooting](/quadlethub/docs/troubleshooting).

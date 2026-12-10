@@ -9,14 +9,17 @@
   "scripts": {
     "dev": "npm run catalog:generate && astro dev",
     "catalog:generate": "node scripts/generate-catalog.mjs",
-    "build": "npm run catalog:generate && astro build",
+    "build": "npm run catalog:generate && npm run scripts:copy && astro build",
     "preview": "astro preview",
     "lint": "eslint src/",
     "astro": "astro",
     "test:e2e": "playwright test",
-    "test:a11y": "playwright test e2e/accessibility.spec.ts"
+    "test:a11y": "playwright test e2e/accessibility.spec.ts",
+    "test:dist": "node scripts/check-dist.mjs",
+    "scripts:copy": "cp ../core/setup.sh ../core/check.sh public/"
   },
   "dependencies": {
+    "@astrojs/mdx": "^8.1.6",
     "@astrojs/sitemap": "^3.7.7",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.14",

@@ -1,0 +1,16 @@
+---
+layout: ../../layouts/DocsLayout.astro
+title: Rootless basics
+description: The few things to know to run apps without root.
+---
+
+The few things to know to run apps without root.
+
+This chapter will cover:
+
+- A dedicated user for your apps, and why logging in directly matters (not `su`).
+- `loginctl enable-linger`, the one `sudo` step.
+- Where Quadlets live: `~/.config/containers/systemd/`.
+- Start, stop and read logs: `systemctl --user`, `journalctl --user`, `podman ps`.
+
+> This chapter is still being written. Until then, see [Getting started](/quadlethub/docs/getting-started) and the README in each app zip.

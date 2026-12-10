@@ -1,0 +1,12 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { docsNav } from '../../data/navigation';
+import { url } from '../../lib/url';
+---
+
+<DocsLayout title="Setup guide" description="From a Docker machine to hardened rootless Podman Quadlets, step by step.">
+  <p>From a Docker machine (or a fresh one) to hardened rootless Podman Quadlets, step by step. Read it in order the first time.</p>
+  <ol>
+    {docsNav.map((d) => <li><a href={url(d.href)}>{d.label.replace(/^\d+\. /, '')}</a></li>)}
+  </ol>
+</DocsLayout>

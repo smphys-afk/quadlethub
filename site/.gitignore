@@ -4,3 +4,5 @@ dist/
 .astro/
 test-results/
 playwright-report/
+public/setup.sh
+public/check.sh

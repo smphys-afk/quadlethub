@@ -9,5 +9,16 @@ export const mainNav: NavItem[] = [
   { label: 'Docs', href: '/docs' },
 ];
 
+// The setup guide, in reading order.
+export const docsNav: NavItem[] = [
+  { label: '1. Getting started', href: '/docs/getting-started' },
+  { label: '2. Install Podman 5', href: '/docs/install-podman' },
+  { label: '3. Rootless basics', href: '/docs/rootless-basics' },
+  { label: '4. Moving off Docker', href: '/docs/moving-off-docker' },
+  { label: '5. Traefik and DuckDNS', href: '/docs/traefik-duckdns' },
+  { label: '6. Updates and backups', href: '/docs/updates-and-backups' },
+  { label: '7. Troubleshooting', href: '/docs/troubleshooting' },
+];
+
 export const REPO_URL = 'https://github.com/smphys-afk/quadlethub';
 export const HELMFORGE_URL = 'https://github.com/helmforgedev/site';
