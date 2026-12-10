@@ -1,0 +1,3 @@
+# MeTube's queue and history, uploaded cookies, yt-dlp's cache. Small; back up if you upload cookies.
+[Volume]
+VolumeName=metube-state

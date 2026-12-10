@@ -1,0 +1,42 @@
+# MeTube: paste a link, yt-dlp downloads it into your folder. NO login of its own: anyone who can open
+# the page can download through it (README).
+[Unit]
+Description=MeTube (QuadletHub)
+
+[Container]
+Image=ghcr.io/alexta69/metube:2026.11.24@sha256:c423654da5b9d29b02a8092713607b906d63d17fd7e0a2f52228218a0d3e2a7b
+ContainerName=metube
+Network=metube.network
+{{^traefik}}
+PublishPort={{port}}:8081
+{{/traefik}}
+# Runs as YOUR user id instead of a container user, so the files it downloads belong to you. Still
+# rootless, no capabilities, read-only image. As a non-root user the image also skips its chown and its
+# self-update of yt-dlp: yt-dlp changes only with the pinned image.
+UserNS=keep-id
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+# Your downloads folder, writable (it is where the files go). "z" lets SELinux (Fedora, RHEL) allow
+# access; elsewhere it does nothing. Never pick your whole home folder (README).
+Volume={{downloads_path}}:/downloads:z
+Environment=DOWNLOAD_DIR=/downloads
+# Work in progress and MeTube's own queue/history stay out of your folder.
+Volume=metube-temp.volume:/work:U
+Environment=TEMP_DIR=/work
+Volume=metube-state.volume:/state:U
+Environment=STATE_DIR=/state
+# yt-dlp's cache needs a writable home; keep it with the state.
+Environment=XDG_CACHE_HOME=/state/cache
+Environment=UMASK=022
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

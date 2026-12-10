@@ -1,0 +1,19 @@
+id: metube
+name: MeTube
+description: "A web page for yt-dlp: paste a video or playlist link from YouTube and many other sites, get the file in your folder."
+category: Downloads
+upstream: https://github.com/alexta69/metube
+arch: [amd64, arm64]
+service: metube
+port: {host: 8081, container: 8081, path: /}
+extra_ports: []
+mem: 512m
+min_ram_mb: 256
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: downloads_path, label: Downloads folder, type: path, required: true, help: "where finished downloads go, e.g. /home/you/Videos/metube; it must exist; files there belong to you"}
+members: []
+files: []
+hidden: true

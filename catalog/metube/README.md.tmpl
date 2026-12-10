@@ -1,0 +1,38 @@
+# MeTube
+
+MeTube answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+Finished downloads go to `{{downloads_path}}` and belong to you.
+
+## No login
+
+MeTube has **no login of its own**: anyone who can open the page can download through this machine
+(and fill your disk). Keep it at home: do not forward its port on your router{{#traefik}}, and keep your
+DuckDNS name pointing at your LAN address{{/traefik}}. It can also fetch any address you give it,
+including pages on your own network, so only people you trust should reach it.
+
+## Use
+
+Paste a link, pick quality and format, Add. Playlists and channels work too. For sites that say
+"Sign in to confirm you're not a bot": Advanced Options → Upload Cookies (a `cookies.txt` exported
+from your browser); MeTube keeps it in its state volume.
+
+## Why these settings
+
+- Runs as **your own user id** (`UserNS=keep-id`), so downloaded files belong to you. Still rootless,
+  read-only, no capabilities.
+- The downloads folder is mounted with `z`, which lets SELinux (Fedora, RHEL) allow the access: it
+  labels the folder for containers once. Pick a folder just for downloads, **never your whole home
+  folder** (that would relabel everything in it, including your SSH keys).
+- yt-dlp is the version inside the pinned image (MeTube's self-update needs root and is skipped).
+  When sites change and downloads fail, update to a newer QuadletHub download of MeTube.
+- Its network can reach the internet (that is its job).
+
+## Data and backup
+
+Your files are in `{{downloads_path}}`. Queue, history and uploaded cookies are in the Podman volume
+`metube-state`; `metube-temp` only holds downloads in progress.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps the volumes; your downloads are never touched
+    ./setup.sh --uninstall --purge  # also deletes the volumes; your downloads are still never touched

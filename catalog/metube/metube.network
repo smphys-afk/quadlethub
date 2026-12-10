@@ -1,0 +1,3 @@
+[Network]
+NetworkName=metube
+# Not internal: MeTube downloads from the internet.{{#traefik}} Traefik joins this network.{{/traefik}}
