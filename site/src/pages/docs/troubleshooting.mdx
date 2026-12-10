@@ -82,6 +82,17 @@ that supports older CPUs, or a different app.
   browser warns about Traefik's default certificate.
 - Check Traefik's log: `journalctl --user -u traefik -n 100`.
 
+## Apps cannot reach anything by name after a DNS change
+
+Their pages load, but downloads, metadata or updates fail with "could not resolve". Containers keep the
+resolver the machine had when Podman's DNS helper started. Reload it (no sudo needed):
+
+```bash
+kill -HUP "$(cat /run/user/$(id -u)/containers/networks/aardvark-dns/aardvark.pid)"
+```
+
+Running AdGuard Home? Its README lists the DNS mistakes that cause this kind of outage.
+
 ## Still stuck
 
 Open an issue at [github.com/smphys-afk/quadlethub/issues](https://github.com/smphys-afk/quadlethub/issues)

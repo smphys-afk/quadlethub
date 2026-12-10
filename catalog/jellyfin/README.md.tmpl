@@ -15,6 +15,22 @@ Copy files into `{{media_path}}`, one folder per film (`Film Name (2010)/Film Na
 `Show Name/Season 01/...` for shows. Files must be readable by everyone: `chmod -R a+rX "{{media_path}}"`.
 Jellyfin picks up changes on its scheduled scan, or at once with Dashboard → Libraries → Scan.
 
+## Internet streams (optional, not part of QuadletHub)
+
+Jellyfin plays `.strm` files: a text file holding a video's web address shows up in your library like
+any film and streams when you press play. [jellyfin-streams](https://github.com/mbirth/jellyfin-streams)
+is a community collection of them, mostly pointing at the Internet Archive. It has no licence, so
+QuadletHub does not copy it; and as its own README says, it is a list of links to files it does not host
+or control. Check that you are fine with what a link points to. To use it, clone it into your media
+folder and add its folders as libraries:
+
+    git clone https://github.com/mbirth/jellyfin-streams "{{media_path}}/streams"
+    chmod -R a+rX "{{media_path}}/streams"
+
+In Jellyfin: Dashboard → Libraries → Add, *Movies* → `/media/streams/Stream Movies`, *Shows* →
+`/media/streams/Stream Series` (German: the `DE` folders). Update later with
+`git -C "{{media_path}}/streams" pull`.
+
 ## Direct play (no GPU)
 
 As shipped, Jellyfin has no GPU. Files your devices can play as they are (direct play) are fine on any

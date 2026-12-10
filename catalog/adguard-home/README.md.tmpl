@@ -33,6 +33,23 @@ machines** are redirected: on this machine itself, keep using port 1053.
 Then set this machine's address as the DNS server in your router's DHCP settings (every device gets it),
 or on each device. Give this machine a fixed LAN address first.
 
+## DNS pitfalls (each one cost a real homelab an outage)
+
+- **This machine must not use its own AdGuard Home.** If AdGuard stops (an update, a crash), this
+  machine could not resolve anything, not even to download AdGuard again. Also, the port 53 redirect
+  covers only queries from other machines, so pointing this machine at its own address times out.
+  Keep this machine's resolver on your router or a public one (e.g. `1.1.1.1`).
+- **Other servers: AdGuard first, a public resolver second**, so they keep working when this machine is
+  down. In `/etc/resolv.conf`, two `nameserver` lines plus `options timeout:1 attempts:2`. The second is
+  only asked if AdGuard is silent; an "unknown name" answer from AdGuard is final.
+- **Tailscale:** a Split DNS rule (admin console → DNS) sending your domain to this machine's LAN address
+  works only for devices at home. A server elsewhere (a VPS) cannot reach that address: on it run
+  `sudo tailscale set --accept-dns=false` and give it a public resolver.
+- **After changing a machine's resolver, its containers keep the old one** until Podman's DNS helper
+  reloads. Apps' web pages still load, but they cannot reach anything by name. Reload it (no sudo):
+
+      kill -HUP "$(cat /run/user/$(id -u)/containers/networks/aardvark-dns/aardvark.pid)"
+
 ## Why these settings
 
 - AdGuard Home refuses its very first start unless it runs as root. setup.sh's first-run step starts it
