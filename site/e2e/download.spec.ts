@@ -74,3 +74,22 @@ test('the clean-addresses choice is remembered for the next app', async ({ page 
   await page.check('#field-traefik');
   await expect(page.locator('#field-clean_urls')).toBeChecked();
 });
+
+test('an empty required field: the preview says what to fill in instead of staying blank', async ({ page }) => {
+  await page.goto('/quadlethub/apps/hello');
+  await page.check('#field-traefik');
+  await page.fill('#field-domain', '');
+  await page.fill('#field-mem', '64m');
+  await expect(page.locator('#preview-body')).toHaveText('Fill in Domain to see the files.');
+  await expect(page.locator('#preview-tabs button')).toHaveCount(0);
+  await page.fill('#field-domain', 'myhome');
+  await expect(page.locator('#preview-tabs button').first()).toBeVisible();
+});
+
+test('focus is blue, never the error red', async ({ page }) => {
+  await page.goto('/quadlethub/apps/hello');
+  await page.locator('#field-mem').focus();
+  await page.keyboard.press('End');
+  const border = await page.locator('#field-mem').evaluate((el) => getComputedStyle(el).borderColor);
+  expect(border).toBe('rgb(0, 102, 204)');
+});

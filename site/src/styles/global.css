@@ -109,7 +109,8 @@ pre,
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary-light);
+  /* Blue, not red: red means an error on this site. */
+  outline: 2px solid var(--color-accent-light);
   outline-offset: 4px;
   border-radius: 4px;
 }

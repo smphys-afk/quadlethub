@@ -72,7 +72,14 @@ function init(form: HTMLFormElement) {
       if (msg) msg.textContent = err ? `${f.label} ${err}` : '';
       if (el) el.setAttribute('aria-invalid', String(Boolean(err)));
     }
-    if (Object.keys(errors).length) return null;
+    if (Object.keys(errors).length) {
+      // Say what is missing instead of leaving the preview blank (or showing files for old values).
+      const missing = fields.filter((f: any) => errors[f.id] && visibleIn(f, on)).map((f: any) => f.label);
+      files = {};
+      tabs.replaceChildren();
+      body.textContent = missing.length ? `Fill in ${missing.join(', ')} to see the files.` : '';
+      return null;
+    }
     try {
       files = buildPackage(app, values, setupSh);
     } catch (e) {
