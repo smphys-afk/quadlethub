@@ -51,7 +51,9 @@ test_uninstall() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd
   ok purge '[ "$rc" = 0 ] && grep -q "secret rm hello_admin" "$STUB_LOG" && grep -q "network rm -f hello" "$STUB_LOG"';
   # The generated network unit stays "active (exited)" unless stopped; a reinstall after
   # --purge would then skip recreating the network and fail ("network not found").
-  ok uninstall-stops-network-unit 'grep -q "^systemctl --user stop.* hello-network.service" "$STUB_LOG"'; }
+  ok uninstall-stops-network-unit 'grep -q "^systemctl --user stop.* hello-network.service" "$STUB_LOG"'
+  # A unit that failed while stopping would stay listed as "failed" (not-found) after its file is gone.
+  ok uninstall-resets-failed 'grep -q "^systemctl --user reset-failed hello.service" "$STUB_LOG" && grep -q "^systemctl --user reset-failed hello-network.service" "$STUB_LOG"'; }
 test_pulls_images_first() { new_case; rc=$(run)
   ok pull '[ "$rc" = 0 ] && grep -q "^podman pull --quiet docker.io/traefik/whoami:" "$STUB_LOG"'
   ok pull-before-secrets '[ "$(grep -n "podman pull" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "secret create" "$STUB_LOG" | head -1 | cut -d: -f1)" ]'; }

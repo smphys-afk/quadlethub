@@ -121,6 +121,10 @@ if [ "$uninstall" = 1 ]; then
   [ "$QH_APP" = homepage ] && rm -rf "$hp_dropins"
   [ "$had_hp" = 1 ] && hp_sync
   systemctl --user daemon-reload
+  # A unit that failed while stopping stays listed as "failed" (not-found) after its file is gone.
+  for u in "${units[@]}"; do systemctl --user reset-failed "$u" 2>/dev/null || true; done
+  # The last app behind Traefik leaves an empty drop-in folder.
+  rmdir "$(dirname "$dropin")" 2>/dev/null || true
   [ "$had_dropin" = 1 ] && systemctl --user restart traefik.service || true
   # Homepage lets go of the app's network before --purge deletes it.
   [ "$had_hp" = 1 ] && systemctl --user restart homepage.service || true
