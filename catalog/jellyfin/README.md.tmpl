@@ -1,0 +1,53 @@
+# Jellyfin
+
+Jellyfin answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+It shows the films and shows in `{{media_path}}` (inside Jellyfin: `/media`), which it can read but never change.
+
+## First login
+
+Open the page right after installing: the setup wizard creates the **admin** account. When it asks for
+libraries, add for example Movies → `/media/films` and Shows → `/media/shows` (the folders inside
+`{{media_path}}`). Then add the family as users (Dashboard → Users).
+
+## Adding films and shows
+
+Copy files into `{{media_path}}`, one folder per film (`Film Name (2010)/Film Name (2010).mkv`) and
+`Show Name/Season 01/...` for shows. Files must be readable by everyone: `chmod -R a+rX "{{media_path}}"`.
+Jellyfin picks up changes on its scheduled scan, or at once with Dashboard → Libraries → Scan.
+
+## Direct play (no GPU)
+
+As shipped, Jellyfin has no GPU. Files your devices can play as they are (direct play) are fine on any
+machine; anything that needs converting is done by the CPU, which an old or small machine may not
+manage. If playback stutters, try another app (Jellyfin Media Player, Infuse, Kodi) that plays more
+formats directly, or turn transcoding off in Dashboard → Playback.
+
+## GPU
+
+Not tested by QuadletHub yet. To let Jellyfin use an Intel or AMD GPU (VA-API/QSV):
+
+1. Your user must be in the groups that own `/dev/dri/*` (`ls -l /dev/dri`, usually `render` and `video`).
+2. Remove the `#` before `AddDevice=/dev/dri` and `GroupAdd=keep-groups` in
+   `~/.config/containers/systemd/jellyfin/jellyfin.container`, then
+   `systemctl --user daemon-reload && systemctl --user restart jellyfin`.
+3. Dashboard → Playback → Transcoding: choose VA-API or QSV.
+
+This gives the container access to the GPU, a larger attack surface; leave it off if you do not need it.
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only filesystem, no capabilities.
+- Your media is mounted read-only. The `z` option lets SELinux (Fedora, RHEL) allow the read: it
+  labels the folder for containers once. Pick the media folder itself, **never your whole home folder**
+  (that would relabel everything in it, including your SSH keys).
+- Its network has a route out: Jellyfin downloads film and show details and artwork.
+
+## Data and backup
+
+Your media stays where it is. Back up the Podman volume `jellyfin-config` (users, watched status,
+settings). `jellyfin-cache` can be rebuilt.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps Jellyfin's volumes; your media is never touched
+    ./setup.sh --uninstall --purge  # also deletes them; your media is still never touched

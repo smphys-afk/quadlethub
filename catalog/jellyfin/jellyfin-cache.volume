@@ -1,0 +1,3 @@
+# Image resize and transcode cache. Rebuildable; no need to back it up.
+[Volume]
+VolumeName=jellyfin-cache

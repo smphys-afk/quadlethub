@@ -1,0 +1,4 @@
+[Network]
+NetworkName=jellyfin
+# Not Internal: Jellyfin fetches film and show details and artwork from the internet (TMDB, OMDb, ...).
+# With Traefik, Traefik joins this network and is the only way in.

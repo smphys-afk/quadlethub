@@ -1,0 +1,40 @@
+# Jellyfin: films, shows and music for the whole house, in the browser, on phones and on TVs.
+# Its own accounts. Set up for direct play (no GPU); hardware transcoding: README, "GPU".
+[Unit]
+Description=Jellyfin (QuadletHub)
+
+[Container]
+Image=docker.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+ContainerName=jellyfin
+Network=jellyfin.network
+{{^traefik}}
+PublishPort={{port}}:8096
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+# About 180 MB at idle with an empty library; a library scan and the image cache use more.
+PodmanArgs=--memory={{mem}} --pids-limit=300
+Environment=TZ={{tz}}
+# Database, settings, users, metadata and artwork (JELLYFIN_DATA_DIR=/config in the image).
+Volume=jellyfin-config.volume:/config:U
+# Image cache (JELLYFIN_CACHE_DIR=/cache). A volume, not a tmpfs, so it does not grow into RAM.
+Volume=jellyfin-cache.volume:/cache:U
+# Your films and shows, READ-ONLY, never :U: nothing ever re-owns or changes your files. The files must be
+# readable by everyone (folders 0755, files 0644). "z" lets SELinux (Fedora, RHEL) allow the read; elsewhere it does nothing.
+Volume={{media_path}}:/media:ro,z
+# GPU for hardware transcoding (README, "GPU"). Off: a container that can reach the GPU has a larger
+# attack surface, and direct play needs none.
+# AddDevice=/dev/dri
+# GroupAdd=keep-groups
+# The image's own healthcheck (curl to /health) is kept.
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

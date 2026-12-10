@@ -1,0 +1,19 @@
+id: jellyfin
+name: Jellyfin
+description: Your own Netflix for the films and shows you already have; apps for phones, TVs and browsers.
+category: Media
+upstream: https://github.com/jellyfin/jellyfin
+arch: [amd64, arm64]
+service: jellyfin
+port: {host: 8096, container: 8096, path: /health}
+extra_ports: []
+mem: 1536m
+min_ram_mb: 1024
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: media_path, label: Media folder, type: path, required: true, help: "the folder with your films and shows, e.g. /mnt/videos; mounted read-only"}
+members: []
+files: []
+hidden: true

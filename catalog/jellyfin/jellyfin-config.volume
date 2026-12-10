@@ -1,0 +1,3 @@
+# Jellyfin's database, settings, users, metadata and artwork. Back this up.
+[Volume]
+VolumeName=jellyfin-config
