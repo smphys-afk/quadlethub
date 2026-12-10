@@ -1,0 +1,19 @@
+id: searxng
+name: SearXNG
+description: "Private search: results from many search engines, without ads, tracking or an account."
+category: Productivity
+upstream: https://github.com/searxng/searxng
+arch: [amd64, arm64]
+service: searxng
+port: {host: 8888, container: 8080, path: /healthz}
+extra_ports: []
+mem: 512m
+min_ram_mb: 256
+requires_https: false
+health: http
+secrets:
+  - {name: secret_key, generate: 48}
+fields: []
+members: []
+files: []
+hidden: true

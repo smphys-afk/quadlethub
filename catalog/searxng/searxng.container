@@ -1,0 +1,39 @@
+# SearXNG: private metasearch. It asks Google, Bing, DuckDuckGo, Wikipedia and others for you, so they
+# see this machine, not your browser, and no account or history is kept.
+[Unit]
+Description=SearXNG (QuadletHub)
+
+[Container]
+Image=docker.io/searxng/searxng:2026.11.11-626105eec@sha256:606fc8852a53f0be4ac05116950ff480f6f56b8ef7d77b366868cc76478036e5
+ContainerName=searxng
+Network=searxng.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+# The image's entrypoint only warns when not root (it skips chown and update-ca-certificates, neither
+# needed here). Real searches return results as 65534.
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+# Cache only (favicons etc.); nothing worth keeping.
+Tmpfs=/var/cache/searxng
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+# settings.yml, written by setup.sh, read-only. Restart searxng after editing it.
+Volume=%h/.config/quadlethub/searxng:/etc/searxng:ro,z
+# Signs SearXNG's cookies and image-proxy URLs. Generated once by setup.sh as a Podman secret.
+Secret=searxng_secret_key,type=env,target=SEARXNG_SECRET
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/healthz
+HealthInterval=30s
+HealthStartPeriod=30s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

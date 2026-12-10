@@ -1,0 +1,4 @@
+[Network]
+NetworkName=searxng
+# NOT internal: SearXNG must reach the search engines on the internet.
+# With Traefik, Traefik joins this network and is the only way in.
