@@ -1,0 +1,20 @@
+id: nextcloud
+name: Nextcloud
+description: "Files for the whole family, synced to computers and phones, plus calendar, contacts and more as apps."
+category: Productivity
+upstream: https://github.com/nextcloud/docker
+arch: [amd64, arm64]
+service: nextcloud-web
+port: {host: 8120, container: 8080, path: /status.php}
+extra_ports: []
+mem: 1g
+min_ram_mb: 2048
+requires_https: false
+health: http
+secrets:
+  - {name: db_password, generate: 32}
+  - {name: admin_password, generate: 24}
+fields: []
+members: []
+files: []
+hidden: true

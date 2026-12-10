@@ -1,0 +1,70 @@
+# Nextcloud's PHP app (PHP-FPM). nginx (nextcloud-web) in front of it is the page you open. On the
+# first start it installs itself: admin user "admin", the password setup.sh made (README).
+[Unit]
+Description=Nextcloud app (QuadletHub)
+After=nextcloud-db.service nextcloud-valkey.service
+Requires=nextcloud-db.service nextcloud-valkey.service
+# nginx Requires= the app, so a failed app start stops nginx too; this starts nginx again as soon as
+# the app is back up (otherwise the page stays down with 502 after the app recovers).
+Upholds=nextcloud-web.service
+
+[Container]
+Image=docker.io/library/nextcloud:35.0.3-fpm-alpine@sha256:1db6fbf7264ba9284e9b804dbb7ad38af6f1e3fce8378238366c74956dfc07fe
+ContainerName=nextcloud-app
+Network=nextcloud.network
+Network=nextcloud-int.network
+# The image's own www-data (82) instead of 65534: Nextcloud's code, config and files in the volumes
+# belong to it, and nginx reads the code by the same numbers. The entrypoint and PHP-FPM both run
+# unprivileged; read-only image, no capabilities.
+User=82:82
+ReadOnly=true
+# PHP sessions and uploads in progress.
+Tmpfs=/tmp
+# A secret's mount point cannot be created in a read-only image on some crun versions: give secrets
+# their own writable folder.
+Tmpfs=/run/secrets
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+Volume=nextcloud-html.volume:/var/www/html:U
+Volume=nextcloud-data.volume:/var/www/html/data:U
+# QuadletHub's settings (quadlethub.config.php), copied into Nextcloud's config/ at every start by the
+# hook below. Mounting the file straight into config/ would make that folder root's, and the installer
+# could then not write config.php.
+Volume=%h/.config/quadlethub/nextcloud:/run/quadlethub:ro,z
+Volume=%h/.config/quadlethub/nextcloud/10-quadlethub-config.sh:/docker-entrypoint-hooks.d/before-starting/10-quadlethub-config.sh:ro,z
+# First start only: the image installs Nextcloud with these (afterwards they live in config.php).
+# REDIS_HOST is deliberately NOT set: the image would write a PHP session file into its read-only
+# /usr/local/etc; Valkey is set up in quadlethub.config.php instead.
+Environment=POSTGRES_HOST=db
+Environment=POSTGRES_DB=nextcloud
+Environment=POSTGRES_USER=nextcloud
+Secret=nextcloud_db_password,type=mount,target=/run/secrets/nextcloud_db_password,uid=82,gid=82,mode=0400
+Environment=POSTGRES_PASSWORD_FILE=/run/secrets/nextcloud_db_password
+Environment=NEXTCLOUD_ADMIN_USER=admin
+Secret=nextcloud_admin_password,type=mount,target=/run/secrets/nextcloud_admin_password,uid=82,gid=82,mode=0400
+Environment=NEXTCLOUD_ADMIN_PASSWORD_FILE=/run/secrets/nextcloud_admin_password
+{{#traefik}}
+Environment=NEXTCLOUD_TRUSTED_DOMAINS={{public_host}}
+{{/traefik}}
+{{^traefik}}
+# The address you open it at (setup.sh puts this machine's LAN address here). Another address later:
+# README.
+Environment=NEXTCLOUD_TRUSTED_DOMAINS=__HOST__ localhost
+{{/traefik}}
+Environment=PHP_MEMORY_LIMIT=512M
+Environment=PHP_UPLOAD_LIMIT=16G
+HealthCmd=php -r 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);'
+HealthInterval=30s
+HealthStartPeriod=120s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+# The first start copies ~500 MB of code into the volume and installs; an update also upgrades.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

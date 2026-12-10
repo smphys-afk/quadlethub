@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs as www-data before PHP-FPM starts, at every container start (the image's hook folder). Copies
+# QuadletHub's settings (mounted read-only at /run/quadlethub/) into Nextcloud's config folder, so a new
+# QuadletHub download applies at the next restart. Nextcloud merges every *.config.php there.
+set -eu
+cp /run/quadlethub/quadlethub.config.php /var/www/html/config/quadlethub.config.php
+chmod 0640 /var/www/html/config/quadlethub.config.php
+echo "quadlethub.config.php copied"

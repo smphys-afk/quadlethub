@@ -1,0 +1,3 @@
+# Nextcloud's code (copied from the image at first start and on updates), config and installed apps.
+[Volume]
+VolumeName=nextcloud-html

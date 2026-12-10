@@ -1,0 +1,4 @@
+[Network]
+NetworkName=nextcloud-int
+# No route out: Nextcloud's database and Valkey live here, reached only by the PHP app.
+Internal=true

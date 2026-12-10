@@ -1,0 +1,57 @@
+# Nextcloud
+
+Nextcloud answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+The first start installs it, which takes a few minutes: until then the page says it is not ready.
+
+## First login
+
+User **admin**, with the password setup.sh made:
+
+    podman secret inspect --showsecret nextcloud_admin_password | grep SecretData
+
+(or from KeePassXC if you ran setup.sh with `--kdbx`). Then add the family as users, each with their
+own password. Desktop and phone apps: "Nextcloud", server address as above.
+{{^traefik}}
+
+Nextcloud only answers at addresses it trusts: this machine's LAN address at install time, and
+`localhost`. If the address changes, add the new one:
+
+    podman exec nextcloud-app php occ config:system:set trusted_domains 2 --value=<new address>
+{{/traefik}}
+
+## Background jobs
+
+Nextcloud runs its cleanup jobs when someone has the page open (its default, "AJAX"), so its admin
+overview may warn that they have not run yet. For a server that is often idle, run them every
+5 minutes with a user timer instead:
+
+    mkdir -p ~/.config/systemd/user
+    printf '[Service]\nType=oneshot\nExecStart=podman exec nextcloud-app php -f /var/www/html/cron.php\n' \
+      > ~/.config/systemd/user/nextcloud-cron.service
+    printf '[Timer]\nOnCalendar=*:0/5\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' \
+      > ~/.config/systemd/user/nextcloud-cron.timer
+    systemctl --user daemon-reload && systemctl --user enable --now nextcloud-cron.timer
+    podman exec nextcloud-app php occ background:cron
+
+## Why these settings
+
+- Four containers: nginx (the page you open), the PHP app, Postgres and Valkey. Postgres and Valkey
+  are on a network with no route out; only the app reaches them.
+- **Loosened: the app runs as the image's own `www-data` (82)** instead of 65534: Nextcloud's code and
+  files belong to it, and nginx reads the code by the same numbers. Not root, read-only image, no capabilities.
+- QuadletHub's settings (`quadlethub.config.php`: caching with Valkey, logs to the journal{{#traefik}}, the
+  HTTPS address{{/traefik}}) are copied into Nextcloud's config folder at every start. A setting you
+  change with `occ config:system:set` goes into Nextcloud's own `config.php` and stays.
+- Updates come with the container image (a newer QuadletHub download), so the web updater is off.
+- Its admin overview also suggests one-time upkeep commands ("missing indices", "mimetype
+  migrations"); run them as it says, with `podman exec nextcloud-app php occ ...`.
+
+## Data and backup
+
+Files: Podman volume `nextcloud-data`. Database: `nextcloud-db`. Back up both, together. Code and
+apps: `nextcloud-html` (rebuildable).
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps files, database and passwords
+    ./setup.sh --uninstall --purge  # also deletes them: everyone's files are gone

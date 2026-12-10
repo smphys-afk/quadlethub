@@ -1,0 +1,3 @@
+# Nextcloud's Postgres 18 data (users, shares, file index, calendars, contacts). Back this up.
+[Volume]
+VolumeName=nextcloud-db

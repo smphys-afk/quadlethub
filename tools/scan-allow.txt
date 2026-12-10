@@ -3,3 +3,5 @@
 My-Home.duckdns.org
 # the scanner tests hold fake leaks on purpose (the private word scan still covers this file)
 file: tests/setup/test_scans.sh
+# Podman's default network ranges (10.88.x bridge, 10.89.x pool), trusted as proxies in catalog/nextcloud
+10.88.0.0/14

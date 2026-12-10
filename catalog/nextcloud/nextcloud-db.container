@@ -1,0 +1,34 @@
+[Unit]
+Description=Nextcloud database (QuadletHub)
+
+[Container]
+Image=docker.io/library/postgres:18.7-alpine3.24@sha256:7cfc08c81cabfd5aa1c0d7673bbabb76e87ec891e799f33cfe3ebc40e1f9e00e
+ContainerName=nextcloud-db
+Network=nextcloud-int.network:alias=db
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+# Postgres puts its socket here.
+Tmpfs=/var/run/postgresql
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=512m --pids-limit=200
+# Postgres 18 keeps its data in /var/lib/postgresql/18/docker: mount the parent, never .../data.
+Volume=nextcloud-db.volume:/var/lib/postgresql:U
+Environment=POSTGRES_USER=nextcloud
+Environment=POSTGRES_DB=nextcloud
+Secret=nextcloud_db_password,type=env,target=POSTGRES_PASSWORD
+HealthCmd=pg_isready -U nextcloud -d nextcloud
+HealthInterval=10s
+HealthTimeout=5s
+HealthRetries=10
+# Counts as started only once Postgres accepts connections, so the app waits for it.
+Notify=healthy
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

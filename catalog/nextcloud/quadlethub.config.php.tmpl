@@ -1,0 +1,37 @@
+<?php
+// QuadletHub's settings for Nextcloud. Copied into config/ at every start; Nextcloud merges it with its
+// own config.php (written by the installer: instance ID, secrets, database). To change a setting for
+// good, put it in config.php with occ (README); edits to this copy are replaced at the next start.
+$CONFIG = array (
+{{#traefik}}
+  // Behind Traefik: the address the browser shows, so links, redirects and phone apps use it.
+  'trusted_domains' => array (
+    0 => '{{public_host}}',
+  ),
+  'overwrite.cli.url' => '{{public_url}}',
+  'overwriteprotocol' => 'https',
+  'overwritehost' => '{{public_host}}',
+{{/traefik}}
+  // Requests come through Traefik and nginx on Podman's own networks (10.88.x and 10.89.x by default): only
+  // those may say who the real client is, so logs and login rate limits see real addresses.
+  'trusted_proxies' => array (
+    0 => '10.88.0.0/14',
+  ),
+  'forwarded_for_headers' => array ('HTTP_X_FORWARDED_FOR'),
+  // APCu for the local cache; Valkey (internal network) for file locking and the shared cache.
+  'memcache.local' => '\OC\Memcache\APCu',
+  'memcache.distributed' => '\OC\Memcache\Redis',
+  'memcache.locking' => '\OC\Memcache\Redis',
+  'redis' => array (
+    'host' => 'valkey',
+    'port' => 6379,
+  ),
+  // Heavy daily background jobs only in the 4 hours from this hour (UTC); 1 = 01:00-05:00 UTC.
+  'maintenance_window_start' => 1,
+  // Logs go to the journal: journalctl --user -u nextcloud-app
+  'log_type' => 'errorlog',
+  'loglevel' => 2,
+  // Versions change with the container image (a new QuadletHub download), never from the web page.
+  'updatechecker' => false,
+  'upgrade.disable-web' => true,
+);

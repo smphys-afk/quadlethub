@@ -1,0 +1,4 @@
+[Network]
+NetworkName=nextcloud
+# Not internal: Nextcloud's app store, and calendar subscriptions and similar, need the internet.
+# nginx and the PHP app live here{{#traefik}}, with Traefik, the only way in{{/traefik}}.

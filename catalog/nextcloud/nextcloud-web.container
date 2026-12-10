@@ -1,0 +1,36 @@
+# nginx in front of Nextcloud's PHP app: serves static files from the code volume (read-only) and
+# passes PHP to nextcloud-app:9000. This is the page you open.
+[Unit]
+Description=Nextcloud web (QuadletHub)
+After=nextcloud-app.service
+Requires=nextcloud-app.service
+
+[Container]
+Image=docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+ContainerName=nextcloud-web
+Network=nextcloud.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+# nginx's temporary files (request bodies, fastcgi buffers).
+Tmpfs=/var/cache/nginx
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=128m --pids-limit=100
+Volume=nextcloud-html.volume:/var/www/html:ro
+Volume=%h/.config/quadlethub/nextcloud/nginx.conf:/etc/nginx/conf.d/default.conf:ro,z
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/status.php
+HealthInterval=30s
+HealthStartPeriod=60s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
