@@ -90,3 +90,10 @@ test("email and bool", () => {
 test("port field with min allows low ports", () => {
   assert.deepEqual(validateValue({ id: "p", type: "port", min: 1 }, "443"), { ok: true, value: 443 });
 });
+
+test("path: characters that would change the mount (options, specifiers, quoting) are refused", () => {
+  for (const v of ["/a:/etc", "/media,rw", "/a%h", "/a\\b", "/a\"b", "/a'b", "/a$b", "/a`b", "/", "/a/../etc"]) {
+    assert.equal(validateValue({ id: "p", type: "path" }, v).ok, false, v);
+  }
+  assert.equal(validateValue({ id: "p", type: "path" }, "/mnt/My Music_2.0+").ok, true);
+});

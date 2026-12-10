@@ -107,6 +107,10 @@ export function validateValue(field, raw) {
     }
     case "path":
       if (!v.startsWith("/")) return fail("must be an absolute path (starting with /)");
+      // ":" and "," would add mount options, "%" is a systemd specifier; quotes, "$", "\\" and "`" have no
+      // place in a folder name we mount. "/" itself and ".." would hand over far more than one folder.
+      if (/[:,%\\"'$`]/.test(v)) return fail("may not contain : , % \\ \" ' $ or `; rename the folder or pick another");
+      if (v === "/" || /(^|\/)\.\.(\/|$)/.test(v)) return fail("must be a folder below /, without '..'");
       return { ok: true, value: v };
     case "mem":
       if (!/^[1-9]\d*[mg]$/.test(v)) return fail("must be a size like 256m or 2g");
