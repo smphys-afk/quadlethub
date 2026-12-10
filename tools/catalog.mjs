@@ -45,6 +45,32 @@ function* linesWithBlocks(text) {
   }
 }
 
+// A read-only container that mounts a secret as a file: crun cannot create the mount point in a
+// read-only rootfs (seen with crun 1.31), so the target's directory must be a Tmpfs= or a writable Volume=.
+function secretMountErrors(file, text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !l.startsWith(";"));
+  if (!lines.includes("ReadOnly=true")) return [];
+  const writable = new Set(lines.filter((l) => l.startsWith("Tmpfs=")).map((l) => l.slice(6).split(":")[0]));
+  for (const l of lines.filter((x) => x.startsWith("Volume="))) {
+    const parts = l.slice(7).split(":");
+    if (parts.length >= 2 && !(parts[2] ?? "").split(",").includes("ro")) writable.add(parts[1]);
+  }
+  const errors = [];
+  for (const l of lines.filter((x) => x.startsWith("Secret="))) {
+    const [name, ...opts] = l.slice(7).split(",");
+    const o = Object.fromEntries(opts.filter((x) => x.includes("=")).map((x) => [x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)]));
+    if ((o.type ?? "mount") === "env") continue;
+    let tgt = o.target ?? name;
+    if (!tgt.startsWith("/")) tgt = `/run/secrets/${tgt}`;
+    const dir = tgt.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/";
+    if (!writable.has(dir)) {
+      errors.push(`${file}: Secret ${name} -> ${tgt}, but ${dir} is neither a Tmpfs= nor a writable Volume= `
+        + `(add Tmpfs=${dir}): a read-only container cannot create the mount point`);
+    }
+  }
+  return errors;
+}
+
 export function validateApp(app, all) {
   const errors = [];
   const id = app.id;
@@ -76,6 +102,7 @@ export function validateApp(app, all) {
       if (line === "NoNewPrivileges=true") nnp = true;
     }
     if (!ro) errors.push(`${file}: needs ReadOnly=true (or a '# ReadOnly off: <why>' comment)`);
+    errors.push(...secretMountErrors(file, text));
     if (!drop) errors.push(`${file}: needs DropCapability=ALL`);
     if (!nnp) errors.push(`${file}: needs NoNewPrivileges=true`);
   }

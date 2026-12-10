@@ -36,7 +36,26 @@ const cases = [
   ["id differs from folder", edit("app.yaml", "id: hello", "id: other"), /folder/],
   ["bad category", edit("app.yaml", "category: Infrastructure", "category: Stuff"), /category/],
   ["unknown key", edit("app.yaml", "hidden: true", "hidden: true\ncolour: red"), /unknown key 'colour'/],
+  // crun cannot create a secret's mount point in a read-only rootfs (seen with crun 1.31).
+  ["file secret on read-only rootfs", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin"), /hello_admin.*\/run\/secrets.*Tmpfs=\/run\/secrets/],
+  ["file secret with absolute target", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin,target=/etc/hello/key"), /\/etc\/hello.*Tmpfs=\/etc\/hello/],
+  ["file secret under a read-only volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:ro\nSecret=hello_admin,target=/conf/key"), /\/conf/],
 ];
+const fine = [
+  ["file secret with Tmpfs=/run/secrets", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Tmpfs=/run/secrets\nSecret=hello_admin")],
+  ["file secret under a writable volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:U\nSecret=hello_admin,target=/conf/key")],
+  ["file secret when ReadOnly is off", edit("hello.container", "ReadOnly=true\n", "# ReadOnly off: test\n").bind(null), "Secret=hello_admin,type=env,target=HELLO_ADMIN"],
+];
+for (const [name, fn, extra] of fine) {
+  test(`accepts: ${name}`, async () => {
+    const { dir, errors } = await mutated(async (d) => {
+      await fn(d);
+      if (extra) await edit("hello.container", extra, "Secret=hello_admin")(d);
+    });
+    await rm(dir, { recursive: true });
+    assert.ok(!errors.some((e) => /mount point/.test(e)), JSON.stringify(errors));
+  });
+}
 for (const [name, fn, re] of cases) {
   test(`rejects: ${name}`, async () => {
     const { dir, errors } = await mutated(fn);
