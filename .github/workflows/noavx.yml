@@ -1,0 +1,76 @@
+name: no-avx
+
+# Real installs on a Debian 13 VM whose CPU has no AVX (QEMU "Westmere"): many home servers are old
+# machines, and an image built for newer CPUs dies there with "illegal instruction". amd64 apps only.
+on:
+  pull_request:
+    paths: ["catalog/**", "core/setup.sh", "tests/install/**", "tests/vm/**", ".github/workflows/noavx.yml"]
+  schedule:
+    - cron: "41 4 * * 2" # weekly: every amd64 app
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noavx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.pick.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then args=(--base "$PR_BASE"); else args=(--all); fi
+          # One VM job per amd64 app, in plain mode where the app allows it (else Traefik mode).
+          apps=$(node tools/changed-apps.mjs "${args[@]}" --matrix | node -e '
+            const m = JSON.parse(require("fs").readFileSync(0, "utf8")).filter((x) => x.arch === "amd64");
+            const pick = new Map();
+            for (const x of m) if (!pick.has(x.app) || x.mode === "plain") pick.set(x.app, x.mode);
+            console.log(JSON.stringify([...pick].map(([app, mode]) => `${app}:${mode}`)));')
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+          echo "no-AVX apps: $apps"
+
+  vm:
+    needs: pick
+    if: needs.pick.outputs.apps != '[]'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.pick.outputs.apps) }}
+    name: no-AVX ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Enable KVM (GitHub's documented udev rule)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          [ -w /dev/kvm ] || { echo "::error::no usable /dev/kvm on this runner"; exit 1; }
+      - name: QEMU
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+      - name: Install in the no-AVX VM
+        env:
+          APP: ${{ matrix.app }}
+        run: bash tests/vm/run-in-vm.sh "$APP"

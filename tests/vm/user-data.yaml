@@ -1,0 +1,14 @@
+#cloud-config
+# A plain Debian 13 machine as a QuadletHub user would have it: Podman from Debian, one normal user with
+# linger. nodejs and curl are for the test runner only (tests/install/run-app.sh), never for users.
+users:
+  - name: qh
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - __SSH_KEY__
+package_update: true
+packages: [podman, passt, uidmap, dbus-user-session, nodejs, curl, ca-certificates]
+runcmd:
+  - grep -q '^qh:' /etc/subuid || usermod --add-subuids 100000-165535 --add-subgids 100000-165535 qh
+  - loginctl enable-linger qh
