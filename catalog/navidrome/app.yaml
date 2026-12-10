@@ -16,4 +16,4 @@ fields:
   - {id: music_path, label: Music folder, type: path, required: true, help: "the folder with your music, e.g. /home/you/Music; mounted read-only"}
 members: []
 files: []
-hidden: true
+hidden: false
