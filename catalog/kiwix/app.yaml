@@ -16,4 +16,4 @@ fields:
   - {id: zim_path, label: ZIM folder, type: path, required: true, help: "the folder with your .zim files, e.g. /home/you/zim; at least one file before you install; mounted read-only"}
 members: []
 files: []
-hidden: true
+hidden: false

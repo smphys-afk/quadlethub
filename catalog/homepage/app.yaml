@@ -17,4 +17,4 @@ fields:
   - {id: allowed_hosts, label: "Address you open it at (without Traefik)", type: string, pattern: "^[A-Za-z0-9.:,-]*$", help: "e.g. myserver.lan:3000 or the LAN address and port; several with commas. Homepage refuses other addresses. Behind Traefik this is set for you"}
 members: []
 files: []
-hidden: true
+hidden: false

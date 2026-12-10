@@ -16,4 +16,4 @@ fields:
   - {id: iphone, label: "iPhone users (instant delivery via ntfy.sh)", type: bool, default: false, help: "behind Traefik only; only a wake-up ID goes to ntfy.sh, never the message; gives ntfy a route to the internet"}
 members: []
 files: []
-hidden: true
+hidden: false
