@@ -143,6 +143,44 @@ if [ "${#changed[@]}" -gt 0 ] && [ "$yes" = 0 ]; then
   fi
 fi
 
+# ---------- download the images first (nothing is changed if this fails) ----------
+# A registry connection can stall for many minutes on one layer while a fresh one is fast, and
+# podman does not notice. So each attempt is capped, and the cap grows (90 s, 180 s, ...): a stall
+# is cut off quickly while a big, slow-but-moving layer gets longer on later tries.
+pull_image() {
+  local n=1 tries=${QH_PULL_TRIES:-5} base=${QH_PULL_TIMEOUT:-90}
+  while :; do
+    timeout --kill-after=10 "$((base * n))" podman pull --quiet "$1" >/dev/null 2>&1 && return 0
+    [ "$n" -ge "$tries" ] && return 1
+    n=$((n + 1))
+    echo "    download of $1 failed or stalled; retrying (attempt $n of $tries)"
+  done
+}
+images=$(sed -n 's/^Image=//p' "$here"/units/*.container 2>/dev/null | sort -u)
+if [ -n "$images" ]; then
+  say "Downloading images (this can take a while the first time)"
+  while IFS= read -r img; do
+    pull_image "$img" || die "could not download $img. Check the internet connection and run ./setup.sh again; nothing was changed."
+  done <<<"$images"
+fi
+
+# ---------- Quadlet must accept the units before they are installed ----------
+quadlet=${QH_QUADLET:-$(command -v quadlet 2>/dev/null || true)}
+for c in /usr/libexec/podman/quadlet /usr/lib/podman/quadlet; do [ -n "$quadlet" ] || { [ -x "$c" ] && quadlet=$c; }; done
+if [ -n "$quadlet" ]; then
+  pre=$(mktemp -d)
+  cp "$here"/units/* "$pre"/
+  if ! out=$(QUADLET_UNIT_DIRS="$pre" "$quadlet" -user -dryrun 2>&1 >/dev/null); then
+    rm -rf "$pre"
+    die "Quadlet rejects these units, so nothing was installed:
+$(grep -E 'converting|error' <<<"$out" | sed "s|$pre/||g")
+Please report this at https://github.com/smphys-afk/quadlethub/issues"
+  fi
+  rm -rf "$pre"
+else
+  echo "NOTE: Quadlet's generator was not found, so the units are installed without checking them first."
+fi
+
 # ---------- KeePassXC (checked before anything is created) ----------
 kp=${QH_KEEPASSXC_CLI:-keepassxc-cli}
 master=""
@@ -216,7 +254,22 @@ cp "$here/quadlethub.env" "$manifest"
 say "Starting $QH_NAME"
 systemctl --user daemon-reload
 [ -d "$here/traefik/dynamic" ] && systemctl --user restart traefik.service
-systemctl --user restart "$QH_SERVICE.service"
+# Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
+# are never restarted one by one (restarting the pod under them makes members that Require each other
+# fail as "dependency"): stop the members, restart the pod, start the members together.
+pods=() members=() others=()
+for f in "$here"/units/*.pod; do [ -f "$f" ] && pods+=("$(basename "$f" .pod)-pod.service"); done
+for f in "$here"/units/*.container; do
+  [ -f "$f" ] || continue
+  if grep -q '^Pod=' "$f"; then members+=("$(basename "$f" .container).service")
+  else others+=("$(basename "$f" .container).service"); fi
+done
+if [ "${#pods[@]}" -gt 0 ]; then
+  [ "${#members[@]}" -gt 0 ] && systemctl --user stop "${members[@]}"
+  systemctl --user restart "${pods[@]}"
+  [ "${#members[@]}" -gt 0 ] && systemctl --user start "${members[@]}"
+fi
+[ "${#others[@]}" -gt 0 ] && systemctl --user restart "${others[@]}"
 
 # ---------- health ----------
 healthy() {

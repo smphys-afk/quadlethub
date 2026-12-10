@@ -9,7 +9,8 @@ fails=0; passed=0
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
   unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
-  export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000
+  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES
+  export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
   PKG="$T/pkg/hello"
@@ -51,6 +52,32 @@ test_uninstall() { new_case; run >/dev/null; U="$HOME/.config/containers/systemd
   # The generated network unit stays "active (exited)" unless stopped; a reinstall after
   # --purge would then skip recreating the network and fail ("network not found").
   ok uninstall-stops-network-unit 'grep -q "^systemctl --user stop.* hello-network.service" "$STUB_LOG"'; }
+test_pulls_images_first() { new_case; rc=$(run)
+  ok pull '[ "$rc" = 0 ] && grep -q "^podman pull --quiet docker.io/traefik/whoami:" "$STUB_LOG"'
+  ok pull-before-secrets '[ "$(grep -n "podman pull" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "secret create" "$STUB_LOG" | head -1 | cut -d: -f1)" ]'; }
+test_pull_retries() { new_case; export STUB_PULL_FAILS=2; rc=$(run)
+  ok pull-retry '[ "$rc" = 0 ] && [ "$(grep -c "^podman pull" "$STUB_LOG")" = 3 ] && grep -q "attempt 2 of 5" "$T/out"'; }
+test_pull_gives_up_changes_nothing() { new_case; export STUB_PULL_FAILS=9 QH_PULL_TRIES=2; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok pull-fail '[ "$rc" = 2 ] && grep -q "could not download" "$T/err" && [ "$(grep -c "^podman pull" "$STUB_LOG")" = 2 ]'
+  ok pull-fail-nothing '! grep -q "secret create" "$STUB_LOG" && [ ! -e "$U/hello" ] && ! grep -q daemon-reload "$STUB_LOG"'; }
+test_preflight_checks_units() { new_case; rc=$(run)
+  ok preflight '[ "$rc" = 0 ] && grep -q "^quadlet -user -dryrun units=.*hello.container.*hello.network" "$STUB_LOG"'
+  ok preflight-before-install '[ "$(grep -n "^quadlet" "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n daemon-reload "$STUB_LOG" | head -1 | cut -d: -f1)" ]'; }
+test_preflight_rejects_changes_nothing() { new_case; export STUB_QUADLET_FAIL=1; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok preflight-fail '[ "$rc" = 2 ] && grep -q "Quadlet rejects" "$T/err" && grep -q "unsupported key" "$T/err"'
+  ok preflight-fail-nothing '! grep -q "secret create" "$STUB_LOG" && [ ! -e "$U/hello" ] && ! grep -q daemon-reload "$STUB_LOG"'; }
+add_db() {   # a second container in the package (a database), optionally both in a pod
+  sed 's/^ContainerName=hello$/ContainerName=hello-db/; /PublishPort/d; /traefik}}/d' "$PKG/units/hello.container" > "$PKG/units/hello-db.container"
+  if [ "${1:-}" = pod ]; then
+    printf '[Pod]\nPodName=hello\nNetwork=hello.network\n' > "$PKG/units/hello.pod"
+    for c in hello hello-db; do sed -i 's/^Network=hello.network$/Pod=hello.pod/' "$PKG/units/$c.container"; done
+  fi
+}
+test_restarts_every_container() { new_case; add_db; rc=$(run)
+  ok multi '[ "$rc" = 0 ] && grep -Eq "^systemctl --user restart (hello-db.service hello.service|hello.service hello-db.service)$" "$STUB_LOG"'; }
+test_pod_restarts_as_a_whole() { new_case; add_db pod; rc=$(run)
+  ok pod-order 'grep -E "^systemctl --user (stop|restart|start) " "$STUB_LOG" | grep -v traefik > "$T/seq"; sed -n 1p "$T/seq" | grep -Eq "^systemctl --user stop .*hello.service" && sed -n 2p "$T/seq" | grep -qx "systemctl --user restart hello-pod.service" && sed -n 3p "$T/seq" | grep -Eq "^systemctl --user start .*hello-db.service"'
+  ok pod-rc '[ "$rc" = 0 ]'; }
 new_traefik_case() {   # the Traefik entry itself (acme off, token given by env)
   new_case; echo '{"tz":"UTC","mem":"128m","domain":"myhome"}' > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app traefik --values "$T/values.json" --out "$T/pkg" --no-acme >/dev/null || exit 1

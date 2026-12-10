@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fake Quadlet generator: logs the call and the unit files it was given; STUB_QUADLET_FAIL=1 rejects them.
+echo "quadlet $* units=$(cd "${QUADLET_UNIT_DIRS:-/nonexistent}" 2>/dev/null && printf "%s " *)" >> "$STUB_LOG"
+if [ -n "${STUB_QUADLET_FAIL:-}" ]; then
+  echo "quadlet-generator[1]: converting \"hello.container\": unsupported key 'Bogus' in group 'Container'" >&2
+  exit 1
+fi

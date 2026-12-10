@@ -7,5 +7,9 @@ case "$1 $2" in
   "secret create") v=$(cat); echo "$3=$v" >> "$STUB_DIR/secrets" ;;
   "secret rm") sed -i "/^$3=/d" "$STUB_DIR/secrets" 2>/dev/null; true ;;
   "healthcheck run") exit "${STUB_HEALTH_RC:-0}" ;;
+  # STUB_PULL_FAILS=N: the first N pulls fail (a stalled or broken registry connection).
+  "pull --quiet"|"pull -q")
+    n=$(cat "$STUB_DIR/pulls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB_DIR/pulls"
+    [ "$n" -gt "${STUB_PULL_FAILS:-0}" ] ;;
   *) true ;;
 esac
