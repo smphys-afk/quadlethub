@@ -36,11 +36,14 @@ test("install matrix: one entry per arch and mode; traefik and port-less apps on
     { id: "hello", arch: ["amd64", "arm64"], port: { host: 1 } },
     { id: "traefik", arch: ["amd64"], port: { host: 2 } },
     { id: "worker", arch: ["amd64"] },
+    { id: "vault", arch: ["amd64"], port: { host: 3 }, requires_https: true },
   ];
   assert.deepEqual(installMatrix(apps), [
     { app: "hello", arch: "amd64", mode: "plain" }, { app: "hello", arch: "amd64", mode: "traefik" },
     { app: "hello", arch: "arm64", mode: "plain" }, { app: "hello", arch: "arm64", mode: "traefik" },
     { app: "traefik", arch: "amd64", mode: "plain" },
     { app: "worker", arch: "amd64", mode: "plain" },
+    // requires_https: the plain install is refused by design, so only the Traefik mode is tested.
+    { app: "vault", arch: "amd64", mode: "traefik" },
   ]);
 });

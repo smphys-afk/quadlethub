@@ -23,12 +23,18 @@ export function changedApps(paths, allIds) {
   return [...ids].sort();
 }
 
-// The Traefik entry is the proxy itself, so it has no "behind Traefik" mode.
+// The Traefik entry is the proxy itself, so it has no "behind Traefik" mode; apps without a web port
+// have nothing to route; requires_https apps refuse the plain install, so only Traefik mode applies.
+function modes(app) {
+  if (app.id === "traefik" || !app.port) return ["plain"];
+  return app.requires_https ? ["traefik"] : ["plain", "traefik"];
+}
+
 export function installMatrix(apps) {
   const out = [];
   for (const app of apps)
     for (const arch of app.arch)
-      for (const mode of app.id === "traefik" || !app.port ? ["plain"] : ["plain", "traefik"])
+      for (const mode of modes(app))
         out.push({ app: app.id, arch, mode });
   return out;
 }
