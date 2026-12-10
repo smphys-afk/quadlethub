@@ -20,4 +20,4 @@ fields:
   - {id: share_path, label: Shared folder (optional), type: path, required: false, help: "a folder you share with other Soulseek users, read-only, e.g. your music folder; peers often expect you to share something"}
 members: []
 files: []
-hidden: true
+hidden: false

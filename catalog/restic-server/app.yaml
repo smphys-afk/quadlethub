@@ -17,4 +17,4 @@ fields:
   - {id: backup_path, label: Backup folder, type: path, required: true, help: "where the backups are stored, e.g. /mnt/backup/restic (best on another disk); it must exist; files there belong to you"}
 members: []
 files: []
-hidden: true
+hidden: false
