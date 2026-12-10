@@ -1,0 +1,20 @@
+id: restic-server
+name: restic REST server
+description: "A backup target for restic on your other machines: encrypted, deduplicated, and append-only, so a hacked client cannot delete its own backups."
+category: Infrastructure
+upstream: https://github.com/restic/rest-server
+arch: [amd64, arm64]
+service: restic-server
+port: {host: 8140, container: 8000, path: /}
+extra_ports: []
+mem: 256m
+min_ram_mb: 128
+requires_https: false
+health: http
+secrets:
+  - {name: password, generate: 32}
+fields:
+  - {id: backup_path, label: Backup folder, type: path, required: true, help: "where the backups are stored, e.g. /mnt/backup/restic (best on another disk); it must exist; files there belong to you"}
+members: []
+files: []
+hidden: true

@@ -1,0 +1,37 @@
+# restic REST server: stores encrypted restic backups of your other machines. Append-only: a client can
+# add snapshots but never delete or overwrite them, so a compromised machine cannot destroy its own
+# backups. Private repos: user "backup" reaches only /backup/... (README).
+[Unit]
+Description=restic REST server (QuadletHub)
+
+[Container]
+Image=docker.io/restic/rest-server:0.15.0@sha256:5922067eb6f1ed8a632bc56101677ab4968a3b88a28806423e95ebb5eeecdebb
+ContainerName=restic-server
+Network=restic-server.network
+{{^traefik}}
+PublishPort={{port}}:8000
+{{/traefik}}
+# Runs as YOUR user id, so the backup files belong to you. Still rootless, read-only, no capabilities.
+UserNS=keep-id
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+# "z" lets SELinux (Fedora, RHEL) allow access; elsewhere it does nothing.
+Volume={{backup_path}}:/data:z
+# The login: user "backup" with the password setup.sh made. The bcrypt file is built at every start in
+# memory (/tmp), never stored in your backup folder; the password leaves the environment before the
+# server runs. ("$$" is a literal $ for systemd.)
+Secret=restic-server_password,type=env,target=QH_PASSWORD
+Entrypoint=/bin/sh
+Exec=-c 'htpasswd -B -b -c /tmp/htpasswd backup "$$QH_PASSWORD" 2>/dev/null && unset QH_PASSWORD && exec /usr/bin/rest-server --path /data --listen :8000 --append-only --private-repos --htpasswd-file /tmp/htpasswd'
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

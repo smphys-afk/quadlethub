@@ -1,0 +1,41 @@
+# restic REST server
+
+The server answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+Backups are stored in `{{backup_path}}` and belong to you.
+
+## Back up a machine to it
+
+On each machine you back up ([restic](https://restic.net) installed), one repository per machine:
+
+    export RESTIC_REPOSITORY="rest:{{#traefik}}{{public_url}}{{/traefik}}{{^traefik}}http://<this machine>:{{port}}{{/traefik}}/backup/laptop"
+    export RESTIC_REST_USERNAME=backup
+    export RESTIC_REST_PASSWORD='<the password below>'
+    restic init        # once; restic asks for a second password that ENCRYPTS this repository
+    restic backup ~/Documents
+
+The server password (keep it, with the encryption password, in your password manager):
+
+    podman secret inspect --showsecret restic-server_password | grep SecretData
+
+## Append-only: removing old backups
+
+Clients can add backups but not delete them (`restic forget` is refused). Remove old snapshots on THIS
+machine, straight from the folder, with restic installed here:
+
+    restic -r "{{backup_path}}/backup/laptop" forget --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --prune
+
+## Why these settings
+
+- **Append-only** and **private repositories** (user `backup` reaches only `/backup/...`): a hacked client
+  cannot destroy its own backups.
+- Runs as **your own user id** (`UserNS=keep-id`), so the backup files belong to you and the commands
+  above work without sudo. Read-only image, no capabilities.
+- The login file is built in memory at every start from the Podman secret; your backup folder holds only
+  backups.
+- The backup folder is mounted with `z` (SELinux on Fedora, RHEL); pick a folder just for backups.
+{{#traefik}}- Its network has no route out; Traefik is the only way in.
+{{/traefik}}
+## Remove
+
+    ./setup.sh --uninstall          # keeps the password; your backups are never touched
+    ./setup.sh --uninstall --purge  # also deletes the password; your backups are still never touched

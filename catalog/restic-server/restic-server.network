@@ -1,0 +1,6 @@
+[Network]
+NetworkName=restic-server
+{{#traefik}}
+# No route out: the server only answers. Traefik joins this network; Traefik is the only way in.
+Internal=true
+{{/traefik}}

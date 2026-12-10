@@ -1,0 +1,1 @@
+{"tz":"UTC","port":8140,"mem":"256m","subdomain":"backup","domain":"test","backup_path":"/tmp/qh-restic"}
