@@ -1,0 +1,40 @@
+# Beszel
+
+Beszel answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+
+## First login
+
+Email **{{admin_email}}**, with the password setup.sh made:
+
+    podman secret inspect --showsecret beszel_admin_password | grep SecretData
+
+(or from KeePassXC if you ran setup.sh with `--kdbx`).
+
+## Add your machines
+
+The hub shows nothing until agents report to it. For each machine (this one too):
+
+1. In Beszel: **Add System** → a name → copy the **Public Key** and the **Token**.
+2. Download **Beszel agent** from QuadletHub for that machine with: hub address
+   {{#traefik}}`{{public_url}}`{{/traefik}}{{^traefik}}`http://<this machine>:{{port}}` (for the agent on THIS machine:
+   `http://host.containers.internal:{{port}}`){{/traefik}}, the public key, and the same name. Its setup.sh
+   asks for the token.
+
+Agents dial in to the hub; no machine opens a port for them.
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only, no capabilities.
+- The admin account is made on the first start from your email and the generated password, so
+  nobody else can claim the hub first.
+{{#traefik}}- Its network has no route out; Traefik is the only way in (agents too).
+{{/traefik}}
+## Data and backup
+
+Everything is in the Podman volume `beszel-data`, including the key pair agents trust: if you lose it,
+every agent needs the new public key.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps beszel-data and the password
+    ./setup.sh --uninstall --purge  # also deletes them

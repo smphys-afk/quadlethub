@@ -1,0 +1,4 @@
+# The hub's database (users, systems, history, alerts) and its key pair: agents check its public half.
+# Back this up.
+[Volume]
+VolumeName=beszel-data

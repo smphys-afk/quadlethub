@@ -1,0 +1,7 @@
+[Network]
+NetworkName=beszel
+{{#traefik}}
+# No route out: the hub needs no internet (update checks are opt-in and off). Agents dial in through
+# Traefik; Traefik is the only way in.
+Internal=true
+{{/traefik}}

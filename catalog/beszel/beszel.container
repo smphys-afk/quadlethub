@@ -1,0 +1,44 @@
+# Beszel hub: the monitoring page. Agents on your machines dial IN to it (WebSocket + token), so no
+# machine opens a port for it. Admin: your email + the password setup.sh made (README).
+[Unit]
+Description=Beszel hub (QuadletHub)
+
+[Container]
+Image=docker.io/henrygd/beszel:0.21.2@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
+ContainerName=beszel
+Network=beszel.network
+{{^traefik}}
+PublishPort={{port}}:8090
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+Volume=beszel-data.volume:/beszel_data:U
+# Links and the agent install commands shown in the page use this address.
+{{#traefik}}
+Environment=APP_URL={{public_url}}
+{{/traefik}}
+{{^traefik}}
+Environment=APP_URL=http://__HOST__:{{port}}
+{{/traefik}}
+# First start only: the admin account (afterwards it lives in the database). No sign-up page.
+Environment=USER_EMAIL={{admin_email}}
+Secret=beszel_admin_password,type=env,target=USER_PASSWORD
+# Not set on purpose: CHECK_UPDATES (opt-in; needs the internet).
+# Exec form: the image has no shell, so the usual form (run through /bin/sh) always fails.
+HealthCmd=["/beszel","health","--url","http://localhost:8090"]
+HealthInterval=30s
+HealthStartPeriod=20s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

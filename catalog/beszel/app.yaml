@@ -1,0 +1,20 @@
+id: beszel
+name: Beszel
+description: "Simple server monitoring: CPU, memory, disk, temperatures and history for each of your machines, with alerts. This is the hub; install the Beszel agent on each machine."
+category: Monitoring
+upstream: https://github.com/henrygd/beszel
+arch: [amd64, arm64]
+service: beszel
+port: {host: 8090, container: 8090, path: /api/health}
+extra_ports: []
+mem: 256m
+min_ram_mb: 128
+requires_https: false
+health: http
+secrets:
+  - {name: admin_password, generate: 24}
+fields:
+  - {id: admin_email, label: Your email (your login), type: email, required: true, help: "the admin account's login name; nothing is sent to it unless you set up email alerts"}
+members: []
+files: []
+hidden: true
