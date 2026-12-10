@@ -284,8 +284,31 @@ if [ -n "$kdbx" ] && [ "${#created[@]}" -gt 0 ]; then
 fi
 unset master newval
 
+# Some apps need a one-time step before their first start (e.g. AdGuard Home's setup page, which
+# setup.sh fills in for you). The app's own script does nothing when it is already done. It runs
+# before anything is installed (it reads this download's units), so if it fails nothing is installed
+# and a reboot cannot start a half-set-up app. Secrets made above stay; a rerun reuses them.
+if [ -f "$here/config/first-run.sh" ]; then
+  QH_APP=$QH_APP QH_UNITS="$here/units" bash "$here/config/first-run.sh" ||
+    die "first-run step failed, so nothing was installed. Run ./setup.sh again; if it fails again, see the README" 4
+fi
+
 # ---------- install ----------
 stamp=$(date +%Y%m%d%H%M%S)
+# A reinstall may have fewer parts than before (a member unticked, Traefik turned off): stop and remove
+# what this download no longer has, or the old unit keeps running and the old route stays live.
+# One by one, like --uninstall: a unit that is not loaded must not stop the others being stopped.
+for f in "$units_dir"/*.container "$units_dir"/*.pod "$units_dir"/*.network "$units_dir"/*.volume; do
+  [ -f "$f" ] && [ ! -e "$units_src/$(basename "$f")" ] || continue
+  base=$(basename "$f"); base=${base%.*}
+  case "$f" in *.container) u="$base.service" ;; *) u="$base-${f##*.}.service" ;; esac
+  systemctl --user stop "$u" 2>/dev/null || true
+  rm -f "$f"; say "Removed $(basename "$f") (not in this download)"
+done
+traefik_dropped=0
+if [ ! -d "$here/traefik/dynamic" ] && { [ -e "$dropin" ] || [ -e "$route" ]; }; then
+  rm -f "$dropin" "$route"; traefik_dropped=1; say "Removed $QH_NAME's Traefik route (Traefik is off in this download)"
+fi
 for pr in "${pairs[@]}"; do
   src=${pr%%|*} dst=${pr#*|}
   mkdir -p "$(dirname "$dst")"
@@ -304,14 +327,8 @@ elif [ -n "${QH_MONITOR:-}" ] && hp_wants_list; then hp_sync; hp_join=1; fi
 
 say "Starting $QH_NAME"
 systemctl --user daemon-reload
-[ -d "$here/traefik/dynamic" ] && systemctl --user restart traefik.service
+{ [ -d "$here/traefik/dynamic" ] || [ "$traefik_dropped" = 1 ]; } && systemctl --user restart traefik.service
 [ "$hp_join" = 1 ] && systemctl --user restart homepage.service
-# Some apps need a one-time step before their first start (e.g. AdGuard Home's setup page, which
-# setup.sh fills in for you). The app's own script does nothing when it is already done.
-if [ -f "$here/config/first-run.sh" ]; then
-  QH_APP=$QH_APP QH_UNITS="$here/units" bash "$here/config/first-run.sh" ||
-    die "first-run step failed, so $QH_NAME was not started. Run ./setup.sh again; if it fails again, see the README" 4
-fi
 # Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
 # are never restarted one by one (restarting the pod under them makes members that Require each other
 # fail as "dependency"): stop the members, restart the pod, start the members together.

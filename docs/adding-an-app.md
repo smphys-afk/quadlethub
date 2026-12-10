@@ -48,9 +48,9 @@ tools/new-app gen --id app --compose compose.yml --main app --port 8094:3000 --l
   empty otherwise), and `public_host` (the same without `https://`, as browsers send it in the Host header).
   Use `public_url` for settings that passkeys or links depend on.
 - Only if the app cannot start without a one-time step (for example a setup page that must be
-  done before it can run unprivileged): a `first-run.sh.tmpl`. `setup.sh` runs it after the units are
-  in place and before the first start, with `QH_APP` and `QH_UNITS` (the units folder) set; if it fails,
-  the app is not started. It must do nothing when the step is already done, and must not contain
+  done before it can run unprivileged): a `first-run.sh.tmpl`. `setup.sh` runs it before anything is
+  installed, with `QH_APP` and `QH_UNITS` (this download's units folder) set; if it fails, nothing is
+  installed. It may only use what `podman run` gives it (named volumes are created on first use). It must do nothing when the step is already done, and must not contain
   `{{`, since it is a template too. See `catalog/adguard-home/`.
 - `tests/install/values/<id>.json`: the form values CI installs the app with, for example
   `{"tz":"UTC","port":8094,"mem":"512m"}`.
