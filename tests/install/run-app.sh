@@ -31,6 +31,14 @@ for p in $(node -e 'const v=require(process.argv[1]);for(const[k,x]of Object.ent
   case $p in /tmp/qh-*) ;; *) echo "test folder $p must be under /tmp/qh-" >&2; exit 2 ;; esac
   mkdir -p "$p" && echo "QuadletHub test file" > "$p/readme.txt" && made_dirs+=("$p")
 done
+# Some apps need a real data file to start (Kiwix: a ZIM). "test_files" in the values: [{path, url, sha256}],
+# path inside one of those test folders; downloaded and checked here, never committed.
+while IFS=$'\t' read -r path url sum; do
+  [ -n "$path" ] || continue
+  case $path in /tmp/qh-*) ;; *) echo "test file $path must be under /tmp/qh-" >&2; exit 2 ;; esac
+  curl -fsSL --retry 3 -o "$path" "$url" || { echo "download failed: $url" >&2; exit 1; }
+  echo "$sum  $path" | sha256sum -c --quiet - || { echo "checksum mismatch: $url" >&2; exit 1; }
+done < <(node -e 'for(const f of require(process.argv[1]).test_files??[])console.log([f.path,f.url,f.sha256].join("\t"))' "$values/$id.json")
 
 render() { # <app-id> [extra render-cli flags...]
   local app=$1; shift
