@@ -241,9 +241,11 @@ fi
 created=()
 declare -A newval=()
 for spec in ${QH_SECRETS_GEN:-}; do
-  name=${spec%%:*} len=${spec#*:}
+  # name:length or name:length:hex (for keys an app wants as hex)
+  name=${spec%%:*} len=${spec#*:} chars='A-Za-z0-9'
+  case "$len" in *:hex) len=${len%:hex} chars='a-f0-9' ;; esac
   podman secret exists "$name" && continue
-  value=$(set +o pipefail; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c "$len")
+  value=$(set +o pipefail; LC_ALL=C tr -dc "$chars" </dev/urandom 2>/dev/null | head -c "$len")
   printf '%s' "$value" | podman secret create "$name" - >/dev/null
   created+=("$name"); newval[$name]=$value
   unset value

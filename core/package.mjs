@@ -104,7 +104,7 @@ function envFile(app, vars) {
     QH_TRAEFIK: vars.traefik ? "1" : "0",
     QH_HOSTNAME: vars.traefik ? hostname(vars) : "",
     QH_HTTPS_PORT: vars.traefik ? vars.https_port : "",
-    QH_SECRETS_GEN: gen.map((s) => `${sname(s)}:${s.generate}`).join(" "),
+    QH_SECRETS_GEN: gen.map((s) => `${sname(s)}:${s.generate}${s.charset === "hex" ? ":hex" : ""}`).join(" "),
     QH_SECRETS_ASK: ask.map(sname).join(" "),
     QH_MIN_RAM_MB: app.min_ram_mb ?? 0,
     // For Homepage's QuadletHub group: it joins the app's network and checks the app there directly.

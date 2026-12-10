@@ -87,6 +87,7 @@ export function validateApp(app, all) {
   for (const s of app.secrets ?? []) {
     if (!/^[a-z0-9_]+$/.test(s.name ?? "")) errors.push(`secret name '${s.name}' must match ^[a-z0-9_]+$`);
     if (!s.generate === !s.ask) errors.push(`secret '${s.name}' needs exactly one of generate or ask`);
+    if (s.charset !== undefined && !["alnum", "hex"].includes(s.charset)) errors.push(`secret '${s.name}': charset must be alnum or hex`);
   }
 
   const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id),

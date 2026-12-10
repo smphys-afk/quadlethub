@@ -110,3 +110,9 @@ test("member ports count for clashes, and <member>_url is a known variable", asy
   assert.ok(errs.some((e) => /port 7001 used by other/.test(e)), JSON.stringify(errs));
   assert.ok(!errs.some((e) => /alpha_url/.test(e)), JSON.stringify(errs));
 });
+
+test("rejects: unknown secret charset", async () => {
+  const { dir, errors } = await mutated(edit("app.yaml", /generate: 48\}/, "generate: 48, charset: base99}"));
+  await rm(dir, { recursive: true });
+  assert.ok(errors.some((e) => /charset/.test(e)), JSON.stringify(errors));
+});

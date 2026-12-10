@@ -136,3 +136,8 @@ test("member url variables for READMEs", () => {
   assert.equal(buildPackage(app, tvals, SETUP)["stack/README.md"], "A=https://alpha.myhome.duckdns.org:8443|B=https://beta.myhome.duckdns.org:8443");
   assert.equal(buildPackage(app, base, SETUP)["stack/README.md"], "A=|B=");
 });
+
+test("a generated secret may be hex (keys that must be hex, e.g. Infisical's)", () => {
+  const app = { ...hello, secrets: [{ name: "admin", generate: 48 }, { name: "key", generate: 32, charset: "hex" }] };
+  assert.equal(env(buildPackage(app, base, SETUP), "QH_SECRETS_GEN"), "'hello_admin:48 hello_key:32:hex'");
+});

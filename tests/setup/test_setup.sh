@@ -155,6 +155,9 @@ test_traefik_own_404_not_healthy() { new_case '"traefik":true,"subdomain":"hi","
 test_uninstall_with_missing_unit() { new_case; run >/dev/null; : > "$STUB_LOG"; export STUB_MISSING_UNIT=hello.service; rc=$(run --uninstall --purge)
   ok missingunit '[ "$rc" = 0 ] && grep -q "^systemctl --user stop.*hello-network.service" "$STUB_LOG"'; }
 
+test_hex_secret() { new_case; sed -i "s/^QH_SECRETS_GEN=.*/QH_SECRETS_GEN='hello_admin:48 hello_key:32:hex'/" "$PKG/quadlethub.env"; rc=$(run)
+  ok hexsecret '[ "$rc" = 0 ] && grep -Eq "^hello_key=[0-9a-f]{32}$" "$STUB_DIR/secrets" && grep -Eq "^hello_admin=[A-Za-z0-9]{48}$" "$STUB_DIR/secrets"'; }
+
 test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
   new_case; printf 'pw\npw\n' | keepassxc-cli db-create -p "$T/db.kdbx" >/dev/null 2>&1
   export QH_KDBX_PASSWORD=wrong; rc=$(run --kdbx "$T/db.kdbx")
