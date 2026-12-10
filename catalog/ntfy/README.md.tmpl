@@ -1,0 +1,53 @@
+# ntfy
+
+ntfy answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+Nobody can read or send anything without a login or token: you create them.
+
+## First login
+
+Make an admin user (it asks for the password twice):
+
+    podman exec -it ntfy ntfy user add --role=admin <name>
+
+Log in on the web page or in the ntfy phone app (Settings → "Manage users", server address as above),
+then subscribe to a topic, for example `alerts`.
+
+## Sending from apps and scripts
+
+Give each app its own user that can only write to its own topic, and an access token instead of a
+password:
+
+    podman exec -it ntfy ntfy user add backup
+    podman exec ntfy ntfy access backup alerts write-only
+    podman exec ntfy ntfy token add --label=backup backup
+
+    curl -H "Authorization: Bearer <token>" -d "Backup done" <server>/alerts
+
+## iPhone
+
+{{#traefik}}{{#iphone}}On: iPhones get instant notifications. ntfy sends only a wake-up with the message ID to ntfy.sh
+(Apple's push service needs it); the message itself stays here.{{/iphone}}{{^iphone}}Off: the iPhone app
+only gets new messages when it is opened. Android and the web app get them at once. To turn it on,
+download ntfy again with "iPhone users" ticked and run setup.sh.{{/iphone}}{{/traefik}}{{^traefik}}Instant
+notifications on iPhones need ntfy behind Traefik (HTTPS) with "iPhone users" ticked. Without it, the
+iPhone app only gets new messages when it is opened; Android and the web app get them at once.{{/traefik}}
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only filesystem, no capabilities.
+- `auth-default-access: deny-all`: nothing can be read or published without a login or token.
+- Messages are kept 12 hours; attachments are off.
+- {{#traefik}}{{^iphone}}Its network has no route out; Traefik is the only way in.{{/iphone}}{{#iphone}}Its network has a route out (to ntfy.sh, for iPhones).{{/iphone}}{{/traefik}}{{^traefik}}It runs on its own port with plain HTTP: for the home network only. Use Traefik for HTTPS.{{/traefik}}
+
+## Settings
+
+`~/.config/quadlethub/ntfy/server.yml`; after an edit: `systemctl --user restart ntfy`.
+
+## Data and backup
+
+Back up the Podman volume `ntfy-data` (users, tokens and access rules in `user.db`).
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps users and tokens (the volume)
+    ./setup.sh --uninstall --purge  # deletes them

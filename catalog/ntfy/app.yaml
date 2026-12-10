@@ -1,0 +1,19 @@
+id: ntfy
+name: ntfy
+description: Push notifications to your phone from your own server, for alerts, backups and scripts.
+category: Monitoring
+upstream: https://github.com/binwiederhier/ntfy
+arch: [amd64, arm64]
+service: ntfy
+port: {host: 8190, container: 8080, path: /v1/health}
+extra_ports: []
+mem: 128m
+min_ram_mb: 64
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: iphone, label: "iPhone users (instant delivery via ntfy.sh)", type: bool, default: false, help: "behind Traefik only; only a wake-up ID goes to ntfy.sh, never the message; gives ntfy a route to the internet"}
+members: []
+files: []
+hidden: true

@@ -1,0 +1,8 @@
+[Network]
+NetworkName=ntfy
+{{#traefik}}
+{{^iphone}}
+# No route out: ntfy needs none for Android and the web app. Traefik joins this network and is the only way in.
+Internal=true
+{{/iphone}}
+{{/traefik}}

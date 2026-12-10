@@ -1,0 +1,37 @@
+# ntfy: push notifications to your phone from your own server (alerts from Uptime Kuma, backups,
+# scripts: curl -d "done" <server>/<topic>). Nobody can read or send without a login or token.
+[Unit]
+Description=ntfy (QuadletHub)
+
+[Container]
+Image=docker.io/binwiederhier/ntfy:v2.38.4@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559
+ContainerName=ntfy
+# Explicit --config: if the file is missing ntfy must fail loudly, not start on defaults (no login).
+Exec=serve --config /etc/ntfy/server.yml
+Network=ntfy.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+# user.db (accounts, tokens) and cache.db (12 h of messages). :U chowns the volume to the container user.
+Volume=ntfy-data.volume:/var/lib/ntfy:U
+# server.yml, written by setup.sh, read-only.
+Volume=%h/.config/quadlethub/ntfy:/etc/ntfy:ro,z
+HealthCmd=wget -q --spider http://localhost:8080/v1/health
+HealthInterval=30s
+HealthStartPeriod=30s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,3 @@
+# ntfy's users, tokens and access rules (user.db) and 12 hours of messages (cache.db). Back up user.db.
+[Volume]
+VolumeName=ntfy-data

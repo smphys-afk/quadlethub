@@ -1,0 +1,26 @@
+# ntfy server config, written by QuadletHub. After editing: systemctl --user restart ntfy
+# All options: https://docs.ntfy.sh/config/
+{{#traefik}}
+base-url: "{{public_url}}"
+# Plain HTTP inside the app network only; Traefik terminates TLS and passes the client address.
+behind-proxy: true
+{{/traefik}}
+# High port: the container is not root.
+listen-http: ":8080"
+
+# Nobody can read or publish anything without a login or token (README: "First login").
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+enable-login: true
+
+# Short message history; attachments stay off (no attachment-cache-dir).
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "12h"
+{{#traefik}}
+{{#iphone}}
+
+# iPhones get instant notifications only through Apple's push service, which ntfy reaches via ntfy.sh:
+# only a "poll request" with the message ID is sent there, never the message itself.
+upstream-base-url: "https://ntfy.sh"
+{{/iphone}}
+{{/traefik}}
