@@ -24,6 +24,14 @@ fi
 work=$(mktemp -d)
 installed=()
 
+# Folder fields (*_path) point at the user's own data. Tests use throwaway folders under /tmp/qh-*,
+# created here with one sample file, so a read-only mount has something to read.
+made_dirs=()
+for p in $(node -e 'const v=require(process.argv[1]);for(const[k,x]of Object.entries(v))if(k.endsWith("_path"))console.log(x)' "$values/$id.json"); do
+  case $p in /tmp/qh-*) ;; *) echo "test folder $p must be under /tmp/qh-" >&2; exit 2 ;; esac
+  mkdir -p "$p" && echo "QuadletHub test file" > "$p/readme.txt" && made_dirs+=("$p")
+done
+
 render() { # <app-id> [extra render-cli flags...]
   local app=$1; shift
   node "$root/tools/render-cli.mjs" --app "$app" --values "$values/$app.json" --out "$work" "$@" >/dev/null
@@ -65,7 +73,7 @@ cleanup() {
   for ((i=${#installed[@]}-1; i>=0; i--)); do
     (cd "$work/${installed[i]}" && QH_NONINTERACTIVE=1 ./setup.sh --uninstall --purge --yes) || true
   done
-  rm -rf "$work"
+  rm -rf "$work" "${made_dirs[@]}"
 }
 trap cleanup EXIT
 
