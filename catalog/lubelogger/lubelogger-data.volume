@@ -1,0 +1,3 @@
+# The database (LiteDB), settings, and the documents and photos you attach. Back this up.
+[Volume]
+VolumeName=lubelogger-data

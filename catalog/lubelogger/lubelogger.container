@@ -1,0 +1,39 @@
+# LubeLogger: records for your cars and bikes (fuel, mileage, service, reminders). Its login is ON from
+# the first start: user admin, the password setup.sh made (README).
+[Unit]
+Description=LubeLogger (QuadletHub)
+
+[Container]
+Image=ghcr.io/hargata/lubelogger:v1.7.5@sha256:cdfd841eea84b652cca5401dc7edfca9f400970ab472025246f92323b2ce36e1
+ContainerName=lubelogger
+Network=lubelogger.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+# LOOSENED: the image's own non-root user `app` (UID 1654) instead of 65534. Only that user can write
+# /home/app, where ASP.NET keeps the keys that sign logins; as 65534 every restart logged everyone out.
+User=1654:1654
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+Volume=lubelogger-data.volume:/App/data:U
+Volume=lubelogger-keys.volume:/home/app/.aspnet/DataProtection-Keys:U
+# Login on from the start (upstream ships it off: anyone who could reach the page could read and change
+# everything). LubeLogger wants SHA-256 hashes of the user name and password; the start command makes
+# them from the Podman secret and removes the password from its environment before LubeLogger runs.
+# ("$$" and "%%" are a literal $ and % for systemd.)
+Environment=EnableAuth=true
+Secret=lubelogger_admin_password,type=env,target=QH_ADMIN_PASSWORD
+Exec=sh -c 'set -- $$(printf %%s "$$QH_ADMIN_PASSWORD" | sha256sum); export UserPasswordHash="$$1"; set -- $$(printf admin | sha256sum); export UserNameHash="$$1"; unset QH_ADMIN_PASSWORD; exec ./CarCareTracker'
+# The image has no curl or wget, so no health check inside it (setup.sh checks the page from outside).
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,6 @@
+[Network]
+NetworkName=lubelogger
+{{#traefik}}
+# No route out: LubeLogger needs no internet. Traefik joins this network; Traefik is the only way in.
+Internal=true
+{{/traefik}}

@@ -1,0 +1,41 @@
+# LubeLogger
+
+LubeLogger answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+
+## First login
+
+The login is already on. User **admin**, with the password setup.sh made:
+
+    podman secret inspect --showsecret lubelogger_admin_password | grep SecretData
+
+(or from KeePassXC if you ran setup.sh with `--kdbx`). Add the family as their own users: Settings →
+Generate token, then they register with it on the login page.
+
+## Dates, numbers and currency
+
+LubeLogger formats them by the container's locale (US English by default). For another one, for
+example India (dd/mm/yyyy, rupees), add a drop-in and restart:
+
+    mkdir -p ~/.config/containers/systemd/lubelogger.container.d
+    printf '[Container]\nEnvironment=LANG=en_IN.UTF-8\nEnvironment=LC_ALL=en_IN.UTF-8\n' \
+      > ~/.config/containers/systemd/lubelogger.container.d/locale.conf
+    systemctl --user daemon-reload && systemctl --user restart lubelogger
+
+## Why these settings
+
+- **Loosened: the image's own user `app` (1654)** instead of 65534. Only it can write the folder where
+  ASP.NET keeps the keys that sign logins; as 65534 every restart logged everyone out.
+- The login is switched on through settings LubeLogger reads at start (`EnableAuth` and the hashes of
+  user name and password), made from the Podman secret. To change the admin password:
+  `podman secret rm lubelogger_admin_password`, run `./setup.sh` again (it makes a new one), done.
+- Read-only filesystem, no capabilities.{{#traefik}} Its network has no route out; Traefik is the only way in.{{/traefik}}
+
+## Data and backup
+
+Everything is in the Podman volume `lubelogger-data` (database, attachments). `lubelogger-keys` only
+keeps logins alive across restarts.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps both volumes and the password
+    ./setup.sh --uninstall --purge  # also deletes them

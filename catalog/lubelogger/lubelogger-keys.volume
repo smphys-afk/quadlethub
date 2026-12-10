@@ -1,0 +1,3 @@
+# The keys that sign login cookies, so a restart does not log everyone out.
+[Volume]
+VolumeName=lubelogger-keys
