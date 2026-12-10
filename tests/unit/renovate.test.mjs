@@ -53,6 +53,8 @@ test("non-breaking updates merge themselves once CI is green", () => {
     assert.equal(e.automerge, true, type);
   }
   assert.equal(cfg.ignoreTests ?? false, false, "automerge must wait for the PR's checks");
+  // GitHub auto-merge is off and main has no required checks: Renovate merges itself, after it sees all checks green.
+  assert.equal(cfg.platformAutomerge, false);
   assert.equal(effective({ pkg: "astro", type: "minor", version: "7.4.14" }).automerge, true, "npm minor");
 });
 
