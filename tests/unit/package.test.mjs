@@ -151,3 +151,16 @@ test("clean_urls: public addresses without port, health check keeps Traefik's re
   assert.equal(env(f, "QH_URL"), "'https://hi.myhome.duckdns.org'");
   assert.equal(env(f, "QH_HTTPS_PORT"), "'8443'");
 });
+
+test("timers: qh-<id>-*.service/.timer templates go to <id>/systemd/", () => {
+  const app = { ...hello, templates: { ...hello.templates, "qh-hello-job.timer": "[Timer]\nOnCalendar=daily\n", "qh-hello-job.service": "[Service]\nExecStart=/usr/bin/true\n" } };
+  const f = buildPackage(app, base, SETUP);
+  assert.equal(f["hello/systemd/qh-hello-job.timer"], "[Timer]\nOnCalendar=daily\n");
+  assert.ok(f["hello/systemd/qh-hello-job.service"]);
+  assert.equal(f["hello/config/qh-hello-job.timer"], undefined);
+});
+
+test("optional asked secrets are listed for setup.sh", () => {
+  const app = { ...hello, secrets: [...hello.secrets, { name: "push", ask: "Push URL (optional)", optional: true }] };
+  assert.equal(env(buildPackage(app, base, SETUP), "QH_SECRETS_OPTIONAL"), "'hello_push'");
+});

@@ -102,20 +102,28 @@ export function validateApp(app, all) {
   if (id !== app.folder) errors.push(`id '${id}' differs from folder '${app.folder}'`);
   if (!CATEGORIES.includes(app.category)) errors.push(`category '${app.category}' is not one of ${CATEGORIES.join(", ")}`);
   if (!Array.isArray(app.arch) || app.arch.length === 0 || app.arch.some((a) => !ARCHES.includes(a))) errors.push(`arch must list some of ${ARCHES.join(", ")}`);
-  if (!["http", "container", "active"].includes(app.health)) errors.push(`health '${app.health}' must be http, container or active`);
+  if (!["http", "container", "active", "check"].includes(app.health)) errors.push(`health '${app.health}' must be http, container, active or check`);
+  if (app.health === "check" && !app.templates?.["check.sh.tmpl"]) errors.push("health check needs a check.sh.tmpl");
   if (app.health === "http" && !app.port) errors.push("health http needs a port");
   if (!/^[1-9]\d*[mg]$/.test(app.mem ?? "")) errors.push(`mem '${app.mem}' must look like 256m`);
   for (const s of app.secrets ?? []) {
     if (!/^[a-z0-9_]+$/.test(s.name ?? "")) errors.push(`secret name '${s.name}' must match ^[a-z0-9_]+$`);
     if (!s.generate === !s.ask) errors.push(`secret '${s.name}' needs exactly one of generate or ask`);
     if (s.charset !== undefined && !["alnum", "hex"].includes(s.charset)) errors.push(`secret '${s.name}': charset must be alnum or hex`);
+    if (s.optional && !s.ask) errors.push(`secret '${s.name}': only asked secrets can be optional`);
   }
 
   const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id),
     ...(app.members ?? []).filter((m) => m.port).map((m) => `${m.id}_url`)]);
   for (const [file, text] of Object.entries(app.templates ?? {})) {
     for (const v of templateVariables(text)) if (!allowed.has(v)) errors.push(`${file}: unknown variable '${v}'`);
-    if (!file.endsWith(".container")) continue;
+    // Timers and their jobs are systemd user units; the name keeps them apart from every other app's.
+    if (/\.(service|timer)$/.test(file) && !file.startsWith(`qh-${id}-`)) errors.push(`${file}: a timer or job must be named qh-${id}-<name>.${file.split(".").pop()}`);
+    // Scripts that run a container (backups) pin its image like units do; Renovate updates both.
+    if (!file.endsWith(".container")) {
+      for (const line of text.split("\n")) if (line.startsWith("Image=") && !IMAGE.test(line)) errors.push(`${file}: image must be pinned as name:tag@sha256:<digest> (${line})`);
+      continue;
+    }
     let ro = false, drop = false, nnp = false;
     for (const { line, stack } of linesWithBlocks(text)) {
       if (line.startsWith("Image=") && !IMAGE.test(line)) errors.push(`${file}: image must be pinned as name:tag@sha256:<digest> (${line})`);

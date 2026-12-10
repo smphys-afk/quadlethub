@@ -37,6 +37,14 @@ qh="$config/quadlethub"
 route="$qh/traefik/dynamic/$QH_APP.yml"
 app_config="$qh/$QH_APP"
 manifest="$qh/apps/$QH_APP.env"
+# Timers and their jobs (backups, heartbeats) are plain systemd user units; the list file records which
+# ones this app installed, so uninstall and reinstall never touch another app's units.
+sysd="$config/systemd/user"
+sysd_list="$qh/apps/$QH_APP.systemd"
+sysd_drop() {   # stop (a timer: disable) and remove one of this app's systemd units
+  case "$1" in *.timer) systemctl --user disable --now "$1" 2>/dev/null || true ;; *) systemctl --user stop "$1" 2>/dev/null || true ;; esac
+  rm -f "$sysd/$1"
+}
 interactive() { [ -z "${QH_NONINTERACTIVE:-}" ] && [ -t 0 ]; }
 host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 
@@ -107,7 +115,8 @@ if [ "$uninstall" = 1 ]; then
   else
     rm -rf "$units_dir" "$app_config"
   fi
-  rm -f "$dropin" "$route" "$manifest"
+  if [ -f "$sysd_list" ]; then while read -r n; do [ -n "$n" ] && sysd_drop "$n"; done < "$sysd_list"; fi
+  rm -f "$dropin" "$route" "$manifest" "$sysd_list"
   had_hp=0; [ -f "$hp_dropins/$QH_APP.conf" ] && had_hp=1
   [ "$QH_APP" = homepage ] && rm -rf "$hp_dropins"
   [ "$had_hp" = 1 ] && hp_sync
@@ -166,6 +175,9 @@ pairs=()   # "source|destination"
 for f in "$units_src"/*; do pairs+=("$f|$units_dir/$(basename "$f")"); done
 if [ -d "$here/config" ]; then
   for f in "$here"/config/*; do pairs+=("$f|$app_config/$(basename "$f")"); done
+fi
+if [ -d "$here/systemd" ]; then
+  for f in "$here"/systemd/*; do pairs+=("$f|$sysd/$(basename "$f")"); done
 fi
 if [ -d "$here/traefik/dynamic" ]; then
   pairs+=("$here/traefik/traefik.container.d/$QH_APP.conf|$dropin" "$here/traefik/dynamic/$QH_APP.yml|$route")
@@ -250,17 +262,22 @@ for spec in ${QH_SECRETS_GEN:-}; do
   created+=("$name"); newval[$name]=$value
   unset value
 done
+optional=" ${QH_SECRETS_OPTIONAL:-} "
 for name in ${QH_SECRETS_ASK:-}; do
   podman secret exists "$name" && continue
+  is_optional=0; [[ "$optional" == *" $name "* ]] && is_optional=1
   envname="QH_SECRET_${name//-/_}"   # variable names use "_" where the secret name has "-"
   if [ -n "${!envname:-}" ]; then
     value=${!envname}
   elif interactive; then
     prompt="QH_PROMPT_${name//-/_}"
     read -r -s -p "${!prompt:-$name}: " value; echo
+  elif [ "$is_optional" = 1 ]; then
+    value=""
   else
     die "secret $name is needed; run setup.sh in a terminal so it can ask for it"
   fi
+  if [ -z "$value" ] && [ "$is_optional" = 1 ]; then echo "NOTE: $name left empty (optional); run ./setup.sh again to add it later."; continue; fi
   [ -n "$value" ] || die "secret $name was empty; nothing installed"
   printf '%s' "$value" | podman secret create "$name" - >/dev/null
   created+=("$name"); newval[$name]=$value
@@ -305,6 +322,9 @@ for f in "$units_dir"/*.container "$units_dir"/*.pod "$units_dir"/*.network "$un
   systemctl --user stop "$u" 2>/dev/null || true
   rm -f "$f"; say "Removed $(basename "$f") (not in this download)"
 done
+if [ -f "$sysd_list" ]; then
+  while read -r n; do [ -n "$n" ] && [ ! -e "$here/systemd/$n" ] && { sysd_drop "$n"; say "Removed $n (not in this download)"; }; done < "$sysd_list"
+fi
 traefik_dropped=0
 if [ ! -d "$here/traefik/dynamic" ] && { [ -e "$dropin" ] || [ -e "$route" ]; }; then
   rm -f "$dropin" "$route"; traefik_dropped=1; say "Removed $QH_NAME's Traefik route (Traefik is off in this download)"
@@ -317,6 +337,7 @@ for pr in "${pairs[@]}"; do
 done
 mkdir -p "$(dirname "$manifest")"
 cp "$here/quadlethub.env" "$manifest"
+if [ -d "$here/systemd" ]; then (cd "$here/systemd" && ls -1) > "$sysd_list"; else rm -f "$sysd_list"; fi
 # Traefik mounts dynamic/ (one route file per app); it must exist before the first start.
 [ "$QH_APP" = traefik ] && mkdir -p "$qh/traefik/dynamic"
 
@@ -345,6 +366,8 @@ if [ "${#pods[@]}" -gt 0 ]; then
   [ "${#members[@]}" -gt 0 ] && systemctl --user start "${members[@]}"
 fi
 [ "${#others[@]}" -gt 0 ] && systemctl --user restart "${others[@]}"
+# Timers start after the app they work on.
+for f in "$here"/systemd/*.timer; do [ -f "$f" ] && systemctl --user enable --now "$(basename "$f")"; done
 
 # ---------- health ----------
 healthy() {
@@ -362,6 +385,8 @@ healthy() {
       fi
       [ -n "$code" ] && [ "$code" != 000 ] && [ "$code" -lt 500 ] ;;
     container) podman healthcheck run "$QH_SERVICE" >/dev/null 2>&1 ;;
+    # No web page (backups): the entry's own check, e.g. "the backup target answers".
+    check) QH_APP=$QH_APP bash "$app_config/check.sh" >/dev/null 2>&1 ;;
     *) systemctl --user is-active --quiet "$QH_SERVICE.service" ;;
   esac
 }

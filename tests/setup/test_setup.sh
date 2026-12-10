@@ -181,6 +181,33 @@ test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real
   ok kdbxsaved '[ "$rc" = 0 ] && [ -n "$stored" ] && [ "hello_admin=$stored" = "$(cat "$STUB_DIR/secrets")" ]'
   ok kdbxnoleak '! grep -q "$stored" "$T/out" "$T/err" "$STUB_LOG"'; }
 
+# Timers (backups, heartbeats): qh-<id>-*.service/.timer templates go to ~/.config/systemd/user; the
+# timer starts after the app, and uninstall/reinstall remove what the download no longer has.
+add_timer() { mkdir -p "$PKG/systemd"
+  printf '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n' > "$PKG/systemd/qh-hello-job.service"
+  printf '[Timer]\nOnCalendar=daily\n[Install]\nWantedBy=timers.target\n' > "$PKG/systemd/qh-hello-job.timer"; }
+SU() { echo "$HOME/.config/systemd/user"; }
+test_timer_installed() { new_case; add_timer; rc=$(run)
+  ok timer-files '[ "$rc" = 0 ] && [ -f "$(SU)/qh-hello-job.timer" ] && [ -f "$(SU)/qh-hello-job.service" ]'
+  ok timer-after-app 'a=$(grep -n "restart hello.service" "$STUB_LOG" | cut -d: -f1); b=$(grep -n "enable --now qh-hello-job.timer" "$STUB_LOG" | cut -d: -f1); [ -n "$b" ] && [ "$a" -lt "$b" ]'; }
+test_timer_uninstall() { new_case; add_timer; run >/dev/null; : > "$STUB_LOG"; rc=$(run --uninstall)
+  ok timer-uninstall '[ "$rc" = 0 ] && grep -q "disable --now qh-hello-job.timer" "$STUB_LOG" && [ ! -e "$(SU)/qh-hello-job.timer" ] && [ ! -e "$(SU)/qh-hello-job.service" ]'; }
+test_timer_dropped_on_reinstall() { new_case; add_timer; run >/dev/null; rm -rf "$PKG/systemd"; : > "$STUB_LOG"; export STUB_ACTIVE=1; rc=$(run --yes)
+  ok timer-dropped '[ "$rc" = 0 ] && grep -q "disable --now qh-hello-job.timer" "$STUB_LOG" && [ ! -e "$(SU)/qh-hello-job.timer" ]'; }
+test_timer_other_app_untouched() { new_case; add_timer; mkdir -p "$(SU)"; echo x > "$(SU)/qh-hello-extra-job.timer"; run >/dev/null; rc=$(run --uninstall)
+  ok timer-other-app '[ -f "$(SU)/qh-hello-extra-job.timer" ]'; }
+# health "check": an entry without a web page (backups) proves itself with its own config/check.sh.
+add_check() { mkdir -p "$PKG/config"; printf '#!/usr/bin/env bash\necho "check ran" >> "$STUB_LOG"\nexit %s\n' "$1" > "$PKG/config/check.sh"
+  sed -i "s/^QH_HEALTH=.*/QH_HEALTH='check'/" "$PKG/quadlethub.env"; }
+test_check_health_ok() { new_case; add_check 0; rc=$(run)
+  ok check-ok '[ "$rc" = 0 ] && grep -q "check ran" "$STUB_LOG"'; }
+test_check_health_fails() { new_case; add_check 1; rc=$(run)
+  ok check-fail '[ "$rc" = 4 ]'; }
+# Optional asked secrets (a push URL): left empty, nothing is created and nothing fails.
+test_optional_secret_empty() { new_case
+  sed -i "s/^QH_SECRETS_ASK=.*/QH_SECRETS_ASK='hello_push'/" "$PKG/quadlethub.env"; echo "QH_SECRETS_OPTIONAL='hello_push'" >> "$PKG/quadlethub.env"; rc=$(run)
+  ok optional-empty '[ "$rc" = 0 ] && ! grep -q "secret create hello_push" "$STUB_LOG"'; }
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"
 [ "$fails" = 0 ]

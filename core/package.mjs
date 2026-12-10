@@ -108,6 +108,7 @@ function envFile(app, vars) {
     QH_HTTPS_PORT: vars.traefik ? vars.https_port : "",
     QH_SECRETS_GEN: gen.map((s) => `${sname(s)}:${s.generate}${s.charset === "hex" ? ":hex" : ""}`).join(" "),
     QH_SECRETS_ASK: ask.map(sname).join(" "),
+    QH_SECRETS_OPTIONAL: ask.filter((s) => s.optional).map(sname).join(" "),
     QH_MIN_RAM_MB: app.min_ram_mb ?? 0,
     // For Homepage's QuadletHub group: it joins the app's network and checks the app there directly.
     QH_DESCRIPTION: app.description ?? "",
@@ -128,6 +129,7 @@ export function buildPackage(app, values, setupSh) {
     const body = render(text, vars);
     if (name === "README.md.tmpl") out[`${id}/README.md`] = body;
     else if (UNIT.test(name)) out[`${id}/units/${name}`] = body;
+    else if (/^qh-.+\.(service|timer)$/.test(name)) out[`${id}/systemd/${name}`] = body;
     else out[`${id}/config/${name.replace(/\.tmpl$/, "")}`] = body;
   }
   if (vars.traefik && app.port) {

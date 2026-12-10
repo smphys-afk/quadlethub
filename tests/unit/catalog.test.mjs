@@ -48,6 +48,9 @@ const cases = [
   ["cap-add in PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--cap-add=SYS_ADMIN"), /AddCapability=/],
   ["AddCapability=ALL", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nAddCapability=ALL"), /not allowed/],
   ["AddCapability SYS_ADMIN", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nAddCapability=CAP_SYS_ADMIN"), /not allowed/],
+  ["timer not named qh-<id>-", async (dir) => { await writeFile(join(dir, "hello", "backup.timer"), "[Timer]\nOnCalendar=daily\n"); }, /must be named qh-hello-/],
+  ["unpinned Image= in a script", async (dir) => { await writeFile(join(dir, "hello", "job.sh.tmpl"), "Image=docker.io/restic/restic:0.20.0\n"); }, /pinned/],
+  ["unknown health", edit("app.yaml", "health: http", "health: maybe"), /health 'maybe'/],
   ["file secret on read-only rootfs", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin"), /hello_admin.*\/run\/secrets.*Tmpfs=\/run\/secrets/],
   ["file secret with absolute target", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin,target=/etc/hello/key"), /\/etc\/hello.*Tmpfs=\/etc\/hello/],
   ["file secret under a read-only volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:ro\nSecret=hello_admin,target=/conf/key"), /\/conf/],
@@ -149,4 +152,12 @@ test("accepts: --privileged=false is not privileged", async () => {
   const { dir, errors } = await mutated(edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--privileged=false"));
   await rm(dir, { recursive: true });
   assert.ok(!errors.some((e) => /privileged/.test(e)), JSON.stringify(errors));
+});
+test("accepts: health check with a config check.sh", async () => {
+  const { dir, errors } = await mutated(async (d) => {
+    await edit("app.yaml", "health: http", "health: check")(d);
+    await writeFile(join(d, "hello", "check.sh.tmpl"), "exit 0\n");
+  });
+  await rm(dir, { recursive: true });
+  assert.ok(!errors.some((e) => /health/.test(e)), JSON.stringify(errors));
 });
