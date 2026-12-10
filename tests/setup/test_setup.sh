@@ -123,6 +123,21 @@ test_no_homepage_no_list() { new_case; rc=$(run)
 
 test_kdbx_missing_cli() { new_case; export QH_KEEPASSXC_CLI=/nonexistent/keepassxc-cli; rc=$(run --kdbx "$T/x.kdbx"); unset QH_KEEPASSXC_CLI
   ok kdbxmissing '[ "$rc" = 2 ] && grep -q "keepassxc-cli not found" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+# An app may ship config/first-run.sh (e.g. AdGuard's setup page, done for the user): it runs after the
+# units are in place and before the app starts; if it fails, the app is not started.
+add_first_run() {   # $1 = exit code of the hook
+  mkdir -p "$PKG/config"
+  printf '#!/usr/bin/env bash\necho "firstrun app=$QH_APP units=$QH_UNITS" >> "$STUB_LOG"\nexit %s\n' "$1" > "$PKG/config/first-run.sh"
+  chmod 755 "$PKG/config/first-run.sh"
+}
+test_first_run_hook() { new_case; add_first_run 0; rc=$(run)
+  ok firstrun '[ "$rc" = 0 ] && grep -q "^firstrun app=hello units=$PKG/units$" "$STUB_LOG"'
+  ok firstrun-order 'a=$(grep -n daemon-reload "$STUB_LOG" | head -1 | cut -d: -f1); b=$(grep -n "^firstrun" "$STUB_LOG" | cut -d: -f1); c=$(grep -n "restart hello.service" "$STUB_LOG" | cut -d: -f1); [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]'; }
+test_first_run_fails_no_start() { new_case; add_first_run 1; rc=$(run)
+  ok firstrun-fail '[ "$rc" = 4 ] && grep -q "first-run step failed" "$T/err" && ! grep -q "restart hello.service" "$STUB_LOG"'; }
+test_no_first_run() { new_case; rc=$(run)
+  ok nofirstrun '[ "$rc" = 0 ] && ! grep -q "^firstrun" "$STUB_LOG"'; }
+
 test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
   new_case; printf 'pw\npw\n' | keepassxc-cli db-create -p "$T/db.kdbx" >/dev/null 2>&1
   export QH_KDBX_PASSWORD=wrong; rc=$(run --kdbx "$T/db.kdbx")

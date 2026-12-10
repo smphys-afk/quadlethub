@@ -302,6 +302,12 @@ say "Starting $QH_NAME"
 systemctl --user daemon-reload
 [ -d "$here/traefik/dynamic" ] && systemctl --user restart traefik.service
 [ "$hp_join" = 1 ] && systemctl --user restart homepage.service
+# Some apps need a one-time step before their first start (e.g. AdGuard Home's setup page, which
+# setup.sh fills in for you). The app's own script does nothing when it is already done.
+if [ -f "$here/config/first-run.sh" ]; then
+  QH_APP=$QH_APP QH_UNITS="$here/units" bash "$here/config/first-run.sh" ||
+    die "first-run step failed, so $QH_NAME was not started. Run ./setup.sh again; if it fails again, see the README" 4
+fi
 # Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
 # are never restarted one by one (restarting the pod under them makes members that Require each other
 # fail as "dependency"): stop the members, restart the pod, start the members together.
