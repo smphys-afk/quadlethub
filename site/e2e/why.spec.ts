@@ -45,3 +45,11 @@ test('footer names the licence QuadletHub is under (MIT)', async ({ page }) => {
   await page.goto('/quadlethub/');
   await expect(page.locator('footer')).toContainText('Open source, MIT');
 });
+
+test('/why claims only what is true: root on the host, image named by the catalog', async ({ page }) => {
+  await page.goto('/quadlethub/why');
+  const main = page.locator('main');
+  await expect(main).toContainText('never as root on the host');
+  await expect(main).toContainText('exactly the image the catalog names');
+  await expect(main).not.toContainText('exactly what was tested');
+});

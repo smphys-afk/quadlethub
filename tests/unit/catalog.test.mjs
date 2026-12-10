@@ -40,6 +40,14 @@ const cases = [
   ["SELinux off by key", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nSecurityLabelDisable=true"), /SELinux must stay on/],
   ["SELinux off by PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--security-opt label=disable"), /SELinux must stay on/],
   ["privileged", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--privileged"), /--privileged is not allowed/],
+  ["SELinux off: yes", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nSecurityLabelDisable=yes"), /SELinux must stay on/],
+  ["SELinux off: spaces round =", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nSecurityLabelDisable = true"), /SELinux must stay on/],
+  ["SELinux unconfined type", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nSecurityLabelType=spc_t"), /SELinux must stay on/],
+  ["SELinux unconfined by PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--security-opt label=type:spc_t"), /SELinux must stay on/],
+  ["privileged on a continuation line", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--init \\\n  --privileged"), /--privileged is not allowed/],
+  ["cap-add in PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--cap-add=SYS_ADMIN"), /AddCapability=/],
+  ["AddCapability=ALL", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nAddCapability=ALL"), /not allowed/],
+  ["AddCapability SYS_ADMIN", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nAddCapability=CAP_SYS_ADMIN"), /not allowed/],
   ["file secret on read-only rootfs", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin"), /hello_admin.*\/run\/secrets.*Tmpfs=\/run\/secrets/],
   ["file secret with absolute target", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin,target=/etc/hello/key"), /\/etc\/hello.*Tmpfs=\/etc\/hello/],
   ["file secret under a read-only volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:ro\nSecret=hello_admin,target=/conf/key"), /\/conf/],
@@ -136,4 +144,9 @@ test("securityFacts reports ReadOnly off, does not count it", async () => {
   const f = securityFacts(apps);
   assert.equal(f.readOnly, 0);
   assert.deepEqual(f.readOnlyOff, [{ app: "hello", file: "hello.container" }]);
+});
+test("accepts: --privileged=false is not privileged", async () => {
+  const { dir, errors } = await mutated(edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--privileged=false"));
+  await rm(dir, { recursive: true });
+  assert.ok(!errors.some((e) => /privileged/.test(e)), JSON.stringify(errors));
 });

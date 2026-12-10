@@ -72,6 +72,27 @@ function secretMountErrors(file, text) {
   return errors;
 }
 
+// The Why page says "(checked)" for these, so they must hold for every spelling Quadlet accepts:
+// spaces round "=", yes/1/on booleans, backslash-continued lines.
+function unitKeys(text) {
+  return text.replace(/\\\r?\n/g, " ").split(/\r?\n/).map((l) => /^\s*([A-Za-z]+)\s*=\s*(.*?)\s*$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2]]);
+}
+const TRUE = /^(true|yes|1|on)$/i;
+const BAD_CAPS = new Set(["ALL", "SYS_ADMIN"]);
+function privilegeErrors(file, text) {
+  const errors = [];
+  const selinux = `${file}: SELinux must stay on (no SecurityLabelDisable, label=disable or spc_t)`;
+  for (const [k, v] of unitKeys(text)) {
+    if (k === "SecurityLabelDisable" && TRUE.test(v)) errors.push(selinux);
+    if (k === "SecurityLabelType" && /spc_t/.test(v)) errors.push(selinux);
+    if (k === "PodmanArgs" && /label[=:](disable|type:spc_t)/.test(v)) errors.push(selinux);
+    if (k === "PodmanArgs" && /--privileged(?!=false)(?:=true)?(?=\s|$)/.test(v)) errors.push(`${file}: --privileged is not allowed`);
+    if (k === "PodmanArgs" && /--cap-add/.test(v)) errors.push(`${file}: add capabilities with AddCapability=, not --cap-add (the site counts them)`);
+    if (k === "AddCapability") for (const c of v.split(/\s+/)) if (BAD_CAPS.has(c.toUpperCase().replace(/^CAP_/, ""))) errors.push(`${file}: AddCapability=${c} is not allowed`);
+  }
+  return [...new Set(errors)];
+}
+
 export function validateApp(app, all) {
   const errors = [];
   const id = app.id;
@@ -106,11 +127,10 @@ export function validateApp(app, all) {
       if (/^ReadOnly=true$/.test(line) || /^# ReadOnly off:/.test(line)) ro = true;
       if (line === "DropCapability=ALL") drop = true;
       if (line === "NoNewPrivileges=true") nnp = true;
-      if (/^SecurityLabelDisable=true$/.test(line) || /^PodmanArgs=.*label[=:]disable/.test(line)) errors.push(`${file}: SELinux must stay on (no SecurityLabelDisable / label=disable)`);
-      if (/^PodmanArgs=.*--privileged/.test(line)) errors.push(`${file}: --privileged is not allowed`);
     }
     if (!ro) errors.push(`${file}: needs ReadOnly=true (or a '# ReadOnly off: <why>' comment)`);
     errors.push(...secretMountErrors(file, text));
+    errors.push(...privilegeErrors(file, text));
     if (!drop) errors.push(`${file}: needs DropCapability=ALL`);
     if (!nnp) errors.push(`${file}: needs NoNewPrivileges=true`);
   }
@@ -135,7 +155,7 @@ export function securityFacts(apps) {
       else if (lines.some((l) => l.startsWith("# ReadOnly off:"))) f.readOnlyOff.push({ app: app.id, file });
       if (lines.includes("DropCapability=ALL")) f.dropAll++;
       if (lines.includes("NoNewPrivileges=true")) f.noNewPrivileges++;
-      for (const l of lines) for (const cap of /^AddCapability=(.*)$/.exec(l)?.[1].split(/\s+/).filter(Boolean) ?? []) f.addedCaps.push({ app: app.id, cap });
+      for (const [k, v] of unitKeys(text)) if (k === "AddCapability") for (const cap of v.split(/\s+/).filter(Boolean)) f.addedCaps.push({ app: app.id, cap });
     }
   }
   return f;

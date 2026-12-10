@@ -70,7 +70,7 @@ const caps = f.addedCaps.map((c) => `${c.cap} (${c.app})`).join(', ');
           The catalog check refuses an app that breaks the rules marked "checked", so these hold for every app.
         </p>
         <ul class="mt-6 space-y-3 text-text-base list-disc pl-6">
-          <li><strong>Rootless:</strong> every container runs as a systemd service of your own user, never as root.</li>
+          <li><strong>Rootless:</strong> every container runs as a systemd service of your own user, never as root on the host. (Inside its own user namespace an app may still see itself as root; that maps to your user, not the real root.)</li>
           <li><strong>SELinux stays on</strong> where your system has it: no app turns its label off, none runs privileged (checked).</li>
           <li>
             <strong>{f.dropAll} of {f.containers} containers</strong> drop every Linux capability (checked).
@@ -80,7 +80,7 @@ const caps = f.addedCaps.map((c) => `${c.cap} (${c.app})`).join(', ');
           <li>
             <strong>{f.readOnly} of {f.containers} containers</strong> have a read-only root filesystem (checked){f.readOnlyOff.length > 0 && `; the others say why in their unit: ${f.readOnlyOff.map((r) => r.app).join(', ')}`}.
           </li>
-          <li><strong>Pinned images:</strong> every image is pinned by its sha256 digest, so you run exactly what was tested (checked).</li>
+          <li><strong>Pinned images:</strong> every image is pinned by its sha256 digest, so you run exactly the image the catalog names, not whatever a tag points at today (checked).</li>
         </ul>
         <p class="mt-8">
           <a href={url('/apps')} class="text-primary-light underline">Browse the apps</a>
