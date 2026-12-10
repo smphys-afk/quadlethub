@@ -1,0 +1,63 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Container from '../components/Container.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import AppCard from '../components/AppCard.astro';
+import catalog from '../data/catalog.json';
+
+const apps = [...catalog.apps].sort((a: any, b: any) =>
+  a.id === 'traefik' ? -1 : b.id === 'traefik' ? 1 : a.name.localeCompare(b.name),
+);
+const categories = [...new Set(apps.map((a: any) => a.category))].sort();
+---
+
+<BaseLayout title="Apps" description="Hardened rootless Podman Quadlet setups for self-hosted apps.">
+  <Header />
+  <main id="main-content" class="flex-1 py-16">
+    <Container>
+      <SectionHeader as="h1" title="Apps" description="Pick an app, fill in the form, download the zip, run setup.sh." />
+      <div class="mt-8 flex flex-wrap gap-4">
+        <div>
+          <label for="app-search" class="block text-sm font-medium text-text-base">Search</label>
+          <input
+            id="app-search"
+            type="search"
+            class="mt-1 w-64 rounded-lg border border-border bg-bg-surface px-3 py-2 text-sm text-text-base"
+          />
+        </div>
+        <div>
+          <label for="app-category" class="block text-sm font-medium text-text-base">Category</label>
+          <select id="app-category" class="mt-1 rounded-lg border border-border bg-bg-surface px-3 py-2 text-sm text-text-base">
+            <option value="">All</option>
+            {categories.map((c) => <option value={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+      <ul class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {apps.map((app: any) => <AppCard app={app} tagline={app.id === 'traefik' ? 'Optional: HTTPS for all your apps' : undefined} />)}
+      </ul>
+      <p id="no-results" class="mt-8 text-text-muted" hidden>No app matches.</p>
+    </Container>
+  </main>
+  <Footer />
+</BaseLayout>
+
+<script>
+  const search = document.getElementById('app-search') as HTMLInputElement;
+  const category = document.getElementById('app-category') as HTMLSelectElement;
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-app-card]')];
+  function filter() {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const c of cards) {
+      const on = (!q || c.dataset.search!.includes(q)) && (!category.value || c.dataset.category === category.value);
+      c.hidden = !on;
+      if (on) shown++;
+    }
+    document.getElementById('no-results')!.hidden = shown > 0;
+  }
+  search.addEventListener('input', filter);
+  category.addEventListener('change', filter);
+</script>

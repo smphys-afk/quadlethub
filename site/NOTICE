@@ -1,0 +1,14 @@
+QuadletHub site
+Copyright 2026 QuadletHub contributors
+
+This site is based on the HelmForge website (https://helmforge.dev),
+source https://github.com/helmforgedev/site at commit
+07cbb629c152fa94a378e0072ad48e621b850fa0, licensed under the
+Apache License, Version 2.0 (see LICENSE).
+
+Kept from HelmForge, with changes: the global stylesheet (palette changed),
+ThemeToggle, CopyButton, Container, Badge, SectionHeader, Callout, CodeBlock,
+the 404 page, the Playwright configuration and the accessibility test.
+Rewritten for QuadletHub: layout, header, footer, hero, features, logo,
+pages, catalog generator. Removed: blog, authors, newsletter, RSS, IndexNow,
+analytics, Helm chart data, playground, stack builder and HelmForge branding.

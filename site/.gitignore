@@ -1,0 +1,6 @@
+src/data/catalog.json
+node_modules/
+dist/
+.astro/
+test-results/
+playwright-report/

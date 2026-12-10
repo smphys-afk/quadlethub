@@ -1,0 +1,80 @@
+// The download form: which fields an app's page shows, and turning what the user typed into values
+// for buildPackage. Browser and Node (tests).
+import { validateValue } from "./render.mjs";
+
+export const HTTPS_NOTE = "This app needs HTTPS (browsers require it for logins/passkeys), so it runs behind Traefik";
+
+function browserTz() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+const str = (v) => (v === undefined || v === null ? "" : String(v));
+
+// Field: {id, label, type, value, required?, disabled?, note?, help?, min?, pattern?, show?}
+// show: "traefik" = only with Traefik on, "!traefik" = only with it off.
+export function formModel(app, saved = {}) {
+  const own = new Map((app.fields ?? []).map((f) => [f.id, f]));
+  const isEntry = app.id === "traefik";
+  const common = [{ id: "tz", label: "Time zone", type: "tz", required: true, value: saved.tz || browserTz(),
+    help: "for logs and schedules, e.g. Europe/Berlin" }];
+  if (app.port) {
+    common.push({ id: "port", label: "Port", type: "port", required: true, value: str(app.port.host), show: "!traefik",
+      help: "open the app at http://<this machine>:<port>" });
+  }
+  common.push({ id: "mem", label: "Memory limit", type: "mem", required: true, value: str(app.mem), help: "like 256m or 2g" });
+  if (!isEntry && app.port) {
+    const forced = Boolean(app.requires_https);
+    common.push(
+      { id: "traefik", label: "Use Traefik (HTTPS with your DuckDNS name)", type: "bool", value: forced, disabled: forced,
+        ...(forced ? { note: HTTPS_NOTE } : {}) },
+      { id: "subdomain", label: "Subdomain", type: "subdomain", required: true, value: app.id, show: "traefik",
+        help: "the app's name in https://<subdomain>.<DuckDNS name>.duckdns.org" },
+      { id: "domain", label: "DuckDNS name", type: "subdomain", required: true, value: saved.domain || "", show: "traefik",
+        help: "the part before .duckdns.org, as set up in the Traefik entry" },
+      { id: "https_port", label: "Traefik HTTPS port", type: "port", min: 1, value: "8443", show: "traefik",
+        help: "the HTTPS port you chose for Traefik" },
+    );
+  }
+  // An app may define a common field itself (the Traefik entry's domain): its definition wins, in the common slot.
+  const fields = common.map((c) => (own.has(c.id) ? withValue(own.get(c.id), c.id === "domain" ? saved.domain : undefined) : c));
+  const seen = new Set(fields.map((f) => f.id));
+  for (const f of app.fields ?? []) if (!seen.has(f.id)) fields.push(withValue(f, f.id === "domain" ? saved.domain : undefined));
+  for (const m of app.members ?? []) {
+    fields.push({ id: m.id, label: m.name ? `Include ${m.name}` : m.id, type: "bool", value: m.default ?? true,
+      help: m.description });
+  }
+  return fields;
+}
+
+function withValue(f, saved) {
+  return { label: f.id, ...f, value: f.type === "bool" ? Boolean(f.default) : str(saved || f.default) };
+}
+
+const visible = (f, traefik) => !f.show || (f.show === "traefik") === traefik;
+
+// raw: what the inputs hold (checkboxes "true" or ""). Hidden fields are skipped.
+export function collectValues(fields, raw) {
+  const tf = fields.find((f) => f.id === "traefik");
+  const traefik = tf ? (tf.disabled ? tf.value === true : validateValue({ type: "bool" }, raw.traefik).value === true) : false;
+  const values = {};
+  const errors = {};
+  for (const f of fields) {
+    if (!visible(f, traefik)) continue;
+    if (f.id === "traefik") {
+      values.traefik = traefik;
+      continue;
+    }
+    const r = validateValue(f, raw[f.id]);
+    if (!r.ok) errors[f.id] = r.error;
+    else if (!(r.value === "" && !f.required)) values[f.id] = r.value;
+  }
+  return { values, errors };
+}
+
+export function visibleIn(f, traefik) {
+  return visible(f, traefik);
+}

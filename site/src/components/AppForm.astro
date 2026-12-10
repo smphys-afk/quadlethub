@@ -1,0 +1,82 @@
+---
+// The download form for one app: fields, live preview of the files, Download zip.
+// All work happens in the browser (src/scripts/app-form.ts); nothing is sent anywhere.
+import { formModel } from '../../../core/form.mjs';
+
+interface Props {
+  app: any;
+}
+const { app } = Astro.props;
+const fields = formModel(app, { tz: 'UTC' });
+---
+
+<form id="app-form" class="space-y-5" novalidate data-app-id={app.id}>
+  <script type="application/json" id="app-data" set:html={JSON.stringify(app)} />
+  {
+    fields.map((f: any) => (
+      <div class="field" data-field={f.id} data-show={f.show ?? ''}>
+        {f.type === 'bool' ? (
+          <label for={`field-${f.id}`} class="flex items-start gap-3 text-sm text-text-base">
+            <input
+              type="checkbox"
+              id={`field-${f.id}`}
+              name={f.id}
+              checked={f.value === true}
+              disabled={f.disabled}
+              class="mt-1 h-4 w-4 accent-primary"
+              aria-describedby={`error-${f.id}${f.note || f.help ? ` help-${f.id}` : ''}`}
+            />
+            <span>{f.label}</span>
+          </label>
+        ) : (
+          <>
+            <label for={`field-${f.id}`} class="block text-sm font-medium text-text-base">
+              {f.label}
+              {f.required && <span class="text-primary-light" aria-hidden="true"> *</span>}
+            </label>
+            <input
+              type="text"
+              id={`field-${f.id}`}
+              name={f.id}
+              value={f.value}
+              data-default={f.id === 'tz' ? 'browser' : undefined}
+              required={f.required}
+              aria-required={f.required ? 'true' : undefined}
+              aria-describedby={`error-${f.id}${f.help ? ` help-${f.id}` : ''}`}
+              autocomplete="off"
+              spellcheck="false"
+              class="mt-1 w-full rounded-lg border border-border bg-bg-surface px-3 py-2 text-sm text-text-base font-mono focus:border-primary"
+            />
+          </>
+        )}
+        {(f.note || f.help) && (
+          <p id={`help-${f.id}`} class="mt-1 text-xs text-text-muted">
+            {f.note ?? f.help}
+          </p>
+        )}
+        <p id={`error-${f.id}`} class="mt-1 text-xs font-medium text-error" aria-live="polite" />
+      </div>
+    ))
+  }
+  <button
+    type="submit"
+    class="inline-flex items-center px-5 py-2.5 text-sm font-semibold text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
+  >
+    Download zip
+  </button>
+  <p id="form-status" class="text-sm text-text-muted" role="status"></p>
+</form>
+
+<section class="mt-10" aria-labelledby="preview-heading">
+  <h2 id="preview-heading" class="text-lg font-semibold text-text-base">Preview of the files</h2>
+  <div id="preview-tabs" class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Files in the zip"></div>
+  <pre
+    id="preview-body"
+    class="mt-3 max-h-[28rem] overflow-auto rounded-xl border border-slate-700/50 bg-slate-900 px-5 py-4 text-sm leading-relaxed text-slate-200 font-mono"
+    tabindex="0"
+    aria-label="File content"></pre>
+</section>
+
+<script>
+  import '../scripts/app-form';
+</script>

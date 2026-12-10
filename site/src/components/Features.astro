@@ -1,0 +1,31 @@
+---
+import Container from './Container.astro';
+import SectionHeader from './SectionHeader.astro';
+import { ShieldCheck, UserX, Lock, Pin, Cpu, HardDrive } from 'lucide-astro';
+
+const features = [
+  { icon: UserX, title: 'Rootless', text: 'Every container runs as your user, never as root.' },
+  { icon: HardDrive, title: 'Read-only rootfs', text: 'The image cannot be changed at run time; data lives in named volumes.' },
+  { icon: Lock, title: 'No capabilities', text: 'All Linux capabilities dropped and no new privileges.' },
+  { icon: Pin, title: 'Pinned digests', text: 'Images are pinned by sha256 digest, so you run exactly what was tested.' },
+  { icon: Cpu, title: 'x86 + ARM', text: 'Tested on amd64 and arm64; each app says which it supports.' },
+  { icon: ShieldCheck, title: 'No-AVX tested', text: 'Runs on older CPUs without AVX, where many Docker stacks fail.' },
+];
+---
+
+<section class="py-16 border-t border-border">
+  <Container>
+    <SectionHeader label="Hardened by default" title="Secure settings you do not have to learn first" />
+    <ul class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        features.map(({ icon: Icon, title, text }) => (
+          <li class="glass-panel rounded-xl border border-border p-6">
+            <Icon class="w-6 h-6 text-primary-light" aria-hidden="true" />
+            <h3 class="mt-4 text-lg font-semibold text-text-base">{title}</h3>
+            <p class="mt-2 text-sm text-text-muted">{text}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </Container>
+</section>

@@ -1,0 +1,20 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Hero from '../components/Hero.astro';
+import Features from '../components/Features.astro';
+import catalog from '../data/catalog.json';
+---
+
+<BaseLayout
+  title="QuadletHub: hardened Podman Quadlets for your apps"
+  description="Download ready-made, hardened rootless Podman Quadlet setups for self-hosted apps. One form, one zip, one script."
+>
+  <Header />
+  <main id="main-content" class="flex-1">
+    <Hero appCount={catalog.apps.length} />
+    <Features />
+  </main>
+  <Footer />
+</BaseLayout>

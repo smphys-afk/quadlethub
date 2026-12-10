@@ -1,0 +1,47 @@
+---
+import ThemeToggle from './ThemeToggle.astro';
+import Logo from './Logo.astro';
+import Container from './Container.astro';
+import { Github } from 'lucide-astro';
+import { mainNav, REPO_URL } from '../data/navigation';
+import { url } from '../lib/url';
+
+const currentPath = Astro.url.pathname;
+const isActive = (href: string) => currentPath.startsWith(url(href));
+---
+
+<header class="header-glass sticky top-0 z-50 border-b border-border">
+  <Container>
+    <div class="flex h-16 items-center justify-between gap-4">
+      <a href={url('/')} class="flex items-center text-text-base hover:opacity-90" aria-label="QuadletHub home">
+        <Logo />
+      </a>
+      <nav class="flex items-center gap-1" aria-label="Main navigation">
+        {
+          mainNav.map((item) => (
+            <a
+              href={url(item.href)}
+              aria-current={isActive(item.href) ? 'page' : undefined}
+              class:list={[
+                'px-3 py-2 text-sm font-medium rounded-lg min-h-[36px] inline-flex items-center transition-colors',
+                isActive(item.href)
+                  ? 'text-primary-light bg-primary/10'
+                  : 'text-text-muted hover:text-text-base hover:bg-text-base/5',
+              ]}
+            >
+              {item.label}
+            </a>
+          ))
+        }
+        <a
+          href={REPO_URL}
+          class="p-2 rounded-lg text-text-muted hover:text-text-base hover:bg-text-base/5"
+          aria-label="QuadletHub on GitHub"
+        >
+          <Github class="w-5 h-5" />
+        </a>
+        <ThemeToggle />
+      </nav>
+    </div>
+  </Container>
+</header>

@@ -1,0 +1,19 @@
+---
+// QuadletHub mark: a container box holding four stacked units (one per Quadlet file type).
+interface Props {
+  class?: string;
+  withText?: boolean;
+}
+const { class: className = '', withText = true } = Astro.props;
+---
+
+<span class:list={['inline-flex items-center gap-2', className]}>
+  <svg viewBox="0 0 32 32" class="h-8 w-8 shrink-0" aria-hidden="true">
+    <rect x="2" y="2" width="28" height="28" rx="7" fill="var(--color-primary)"></rect>
+    <rect x="8" y="8" width="16" height="3" rx="1.5" fill="#fff"></rect>
+    <rect x="8" y="13" width="16" height="3" rx="1.5" fill="#fff" opacity="0.85"></rect>
+    <rect x="8" y="18" width="16" height="3" rx="1.5" fill="#fff" opacity="0.7"></rect>
+    <rect x="8" y="23" width="10" height="3" rx="1.5" fill="#fff" opacity="0.55"></rect>
+  </svg>
+  {withText && <span class="heading-font text-xl font-bold tracking-tight text-text-base">Quadlet<span class="text-primary-light">Hub</span></span>}
+</span>

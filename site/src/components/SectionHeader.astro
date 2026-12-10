@@ -1,0 +1,25 @@
+---
+interface Props {
+  label?: string;
+  title: string;
+  description?: string;
+  align?: 'left' | 'center';
+  as?: 'h1' | 'h2';
+  class?: string;
+}
+
+const { label, title, description, align = 'left', as = 'h2', class: className = '' } = Astro.props;
+
+const alignClass = align === 'center' ? 'text-center mx-auto' : '';
+const HeadingTag = as;
+---
+
+<div class:list={['max-w-2xl', alignClass, className]}>
+  {label && <p class="text-sm font-semibold uppercase tracking-[0.18em] text-primary-light">{label}</p>}
+  <HeadingTag
+    class:list={['text-3xl sm:text-4xl font-bold tracking-tight text-text-base heading-font', label && 'mt-3']}
+  >
+    <Fragment set:html={title} />
+  </HeadingTag>
+  {description && <p class="mt-4 text-base sm:text-lg text-text-muted leading-relaxed">{description}</p>}
+</div>

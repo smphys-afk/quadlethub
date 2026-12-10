@@ -36,7 +36,7 @@ jobs:
       - name: Site build and browser tests
         if: hashFiles('site/package.json') != ''
         working-directory: site
-        run: npm ci && npm run build && npx playwright install --with-deps chromium && npx playwright test
+        run: npm ci && npm run build && npx playwright install --with-deps chromium firefox && npx playwright test
       - name: Python tests
         if: hashFiles('tests/py/**') != ''
         run: python3 -m pytest tests/py
