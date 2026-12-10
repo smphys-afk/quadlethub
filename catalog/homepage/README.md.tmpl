@@ -18,17 +18,33 @@ The files are in the Podman volume `homepage-config`, owned by you:
 Edit them with any editor; Homepage picks up most changes on the next page load. The documentation for
 each file: https://gethomepage.dev/configs/
 
-## Container discovery: not used
+## Your QuadletHub apps
+{{#auto_list}}
 
-Homepage can list containers through the Docker socket. QuadletHub does not give it the Podman socket:
-whoever can use that socket controls every container. Add your apps to `services.yaml` instead.
+Every app you install with QuadletHub (before or after Homepage) appears in the **QuadletHub** group at
+the top, with its link, description and a live up/down dot. setup.sh keeps the list in
+`~/.config/quadlethub/homepage/apps.yaml`; your `services.yaml` pulls it in with its first line,
+`HOMEPAGE_FILE_QUADLETHUB_APPS` in double curly braces. Delete that line if you do not want the group.
+
+How the dot works without giving Homepage the Podman socket: Homepage joins each app's network the way
+Traefik does, and checks the app there directly. (Whoever can use the Podman socket controls every
+container, and SELinux rightly blocks containers from it.)
+{{/auto_list}}
+{{^auto_list}}
+
+Off: add your apps to `services.yaml` yourself. To turn the automatic list on, download Homepage again
+with "List my QuadletHub apps" ticked, run setup.sh, and add `HOMEPAGE_FILE_QUADLETHUB_APPS` in double
+curly braces as the first line of `services.yaml`.
+{{/auto_list}}
 
 ## Why these settings
 
 - Runs as your own user id (`UserNS=keep-id`), so the config it writes is yours to edit. Rootless,
   read-only image, no capabilities.
 - Its network has a route out: widgets such as weather fetch data.
-- It only answers to the address you open it at (`HOMEPAGE_ALLOWED_HOSTS`).
+- It only answers to the address you open it at (`HOMEPAGE_ALLOWED_HOSTS`).{{#auto_list}}
+- For the status dots it joins each QuadletHub app's network, like Traefik: it can reach those apps'
+  web ports, nothing else on this machine.{{/auto_list}}
 
 ## Data and backup
 

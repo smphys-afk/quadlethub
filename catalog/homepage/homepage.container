@@ -22,6 +22,16 @@ Environment=TZ={{tz}}
 # services.yaml, bookmarks.yaml, settings.yaml, widgets.yaml, ... and logs/. Homepage creates its
 # example files here on first start, as upstream intends.
 Volume=homepage-config.volume:/app/config:z
+{{#auto_list}}
+# Your QuadletHub apps: setup.sh keeps this list (links + a live status check of each app; README).
+# Homepage puts the file's text where services.yaml names this variable in double braces.
+Volume=%h/.config/quadlethub/homepage/apps.yaml:/app/quadlethub/apps.yaml:ro,z
+Environment=HOMEPAGE_FILE_QUADLETHUB_APPS=/app/quadlethub/apps.yaml
+# First start only (no services.yaml yet): Homepage's own example file, with that one line on top
+# (its "---" start marker left out: with a line above it, YAML would read two documents).
+# Later edits are yours; delete the line to drop the group. ("%%" is a literal % for systemd.)
+Exec=sh -c "[ -f /app/config/services.yaml ] || { printf '{%%s}' '{HOMEPAGE_FILE_QUADLETHUB_APPS}'; echo; echo; sed '/^---/d' /app/src/skeleton/services.yaml; } > /app/config/services.yaml; exec node server.js"
+{{/auto_list}}
 # Homepage refuses requests for any other host name (400): the address you open it at.
 Environment=HOMEPAGE_ALLOWED_HOSTS={{#traefik}}{{public_host}}{{/traefik}}{{^traefik}}{{allowed_hosts}}{{/traefik}}
 
