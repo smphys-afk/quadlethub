@@ -1,0 +1,1 @@
+{"tz":"UTC","mem":"512m","repository":"rest:http://restic-server:8000/backup/ci","network":"restic-server","requires_apps":["restic-server"],"test_secrets":{"backup_server_password":"restic-server_password"}}

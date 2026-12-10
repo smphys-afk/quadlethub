@@ -208,6 +208,15 @@ test_optional_secret_empty() { new_case
   sed -i "s/^QH_SECRETS_ASK=.*/QH_SECRETS_ASK='hello_push'/" "$PKG/quadlethub.env"; echo "QH_SECRETS_OPTIONAL='hello_push'" >> "$PKG/quadlethub.env"; rc=$(run)
   ok optional-empty '[ "$rc" = 0 ] && ! grep -q "secret create hello_push" "$STUB_LOG"'; }
 
+# An entry with no container at all (catalog/backup): only a timer, its job and config files.
+test_entry_without_units() { new_case
+  echo '{"tz":"UTC","mem":"512m","repository":"rest:http://srv.lan:8140/backup/pc"}' > "$T/b.json"
+  node "$ROOT/tools/render-cli.mjs" --app backup --values "$T/b.json" --out "$T/pkg" >/dev/null || exit 1
+  PKG="$T/pkg/backup"; export QH_SECRET_backup_server_password=pw; rc=$(run); unset QH_SECRET_backup_server_password
+  ok no-units '[ "$rc" = 0 ] && [ -f "$(SU)/qh-backup-run.timer" ] && [ -f "$HOME/.config/quadlethub/backup/backup.sh" ] && grep -q "enable --now qh-backup-run.timer" "$STUB_LOG"'
+  ok no-units-secrets 'grep -q "secret create backup_server_password" "$STUB_LOG" && grep -q "secret create backup_repository_password" "$STUB_LOG" && ! grep -q "secret create backup_heartbeat_url" "$STUB_LOG"'
+  ok no-units-dir '[ ! -e "$HOME/.config/containers/systemd/backup/*" ]'; }
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"
 [ "$fails" = 0 ]

@@ -134,7 +134,7 @@ test("rejects: unknown secret charset", async () => {
 const REAL = new URL("../../catalog", import.meta.url).pathname;
 test("securityFacts on the real catalog", async () => {
   const f = securityFacts(await loadCatalog(REAL));
-  assert.equal(f.apps, 22);
+  assert.equal(f.apps, 23);   // 22 apps + Backups (its nightly container is a podman run: see /why and test_backup.sh)
   assert.equal(f.containers, 37);
   assert.equal(f.dropAll, 37);
   assert.equal(f.noNewPrivileges, 37);

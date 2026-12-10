@@ -1,0 +1,9 @@
+[Unit]
+Description=QuadletHub: encrypted backup of every installed app
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/.config/quadlethub/backup/backup.sh
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle

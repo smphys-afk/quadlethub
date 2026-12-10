@@ -172,7 +172,7 @@ if grep -q __HOST__ "$here"/units/* 2>/dev/null; then
   units_src=$stage
 fi
 pairs=()   # "source|destination"
-for f in "$units_src"/*; do pairs+=("$f|$units_dir/$(basename "$f")"); done
+for f in "$units_src"/*; do [ -e "$f" ] && pairs+=("$f|$units_dir/$(basename "$f")"); done
 if [ -d "$here/config" ]; then
   for f in "$here"/config/*; do pairs+=("$f|$app_config/$(basename "$f")"); done
 fi
@@ -212,7 +212,8 @@ pull_image() {
     echo "    download of $1 failed or stalled; retrying (attempt $n of $tries)"
   done
 }
-images=$(sed -n 's/^Image=//p' "$here"/units/*.container 2>/dev/null | sort -u)
+# Units and scripts that run a container (backups) both name their images; pull them all first.
+images=$( { cat "$here"/units/*.container "$here"/config/* 2>/dev/null || true; } | sed -n 's/^Image=//p' | sort -u)
 if [ -n "$images" ]; then
   say "Downloading images (this can take a while the first time)"
   while IFS= read -r img; do
@@ -223,7 +224,9 @@ fi
 # ---------- Quadlet must accept the units before they are installed ----------
 quadlet=${QH_QUADLET:-$(command -v quadlet 2>/dev/null || true)}
 for c in /usr/libexec/podman/quadlet /usr/lib/podman/quadlet; do [ -n "$quadlet" ] || { [ -x "$c" ] && quadlet=$c; }; done
-if [ -n "$quadlet" ]; then
+if [ ! -d "$units_src" ]; then
+  :   # an entry with no containers of its own (backups): nothing for Quadlet to check
+elif [ -n "$quadlet" ]; then
   pre=$(mktemp -d)
   cp "$units_src"/* "$pre"/
   if ! out=$(QUADLET_UNIT_DIRS="$pre" "$quadlet" -user -dryrun 2>&1 >/dev/null); then

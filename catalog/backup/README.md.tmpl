@@ -1,0 +1,81 @@
+# Backups (restic)
+
+Every night (03:30, or at the next boot if the machine was off), every app you installed with
+QuadletHub is backed up, encrypted, to **{{repository}}**. New apps are included automatically; an app you
+uninstall drops out. Run one now:
+
+    systemctl --user start qh-backup-run; journalctl --user -u qh-backup-run -n 30
+
+The last line should say `backup OK`.
+
+## What is backed up
+
+- **Databases** as consistent dumps (Immich, Nextcloud with its roles, Infisical: `pg_dump`; Vaultwarden: its
+  own online backup), streamed straight into restic. Their live database files are skipped: a copy of a
+  running database is not a backup.
+- **Every app volume** (settings, keys, uploads, the other apps' SQLite databases), mounted read-only.
+  Caches and temporary files are skipped. A SQLite copy can, rarely, catch a write in flight; the next
+  night's copy will be fine.
+- **Not backed up:** folders you picked for media (films, music, photo libraries, downloads). They are
+  big and usually replaceable; back them up separately if they are not.
+
+## Three things to keep in your password manager
+
+1. The **repository password** (below). Without it the backups cannot be read, by anyone, including you:
+
+       podman secret inspect --showsecret backup_repository_password | grep SecretData
+
+2. The **restic server's password** (on the server: `podman secret inspect --showsecret restic-server_password`).
+3. The apps' own keys, where they have one (Infisical's encryption key): a database backup without
+   its key is useless.
+
+## Restore (practise this once, before you need it)
+
+The same hardened restic container the backups use, with your two passwords as Podman secrets:
+
+    r() { podman run --rm -i --network {{#network}}{{network}}{{/network}}{{^network}}pasta{{/network}} \
+      --secret backup_server_password,type=env,target=RESTIC_REST_PASSWORD \
+      --secret backup_repository_password,type=env,target=RESTIC_PASSWORD \
+      -e RESTIC_REPOSITORY='{{repository}}' -e RESTIC_REST_USERNAME=backup "$@"; }
+    IMG=$(sed -n 's/^Image=//p' ~/.config/quadlethub/backup/backup.sh)
+
+    r "$IMG" snapshots                                   # what is there
+    r "$IMG" dump --tag vaultwarden.sqlite latest vaultwarden.sqlite > vw.sqlite   # a dump, back out
+
+- **A Postgres app**: stop the app (its database keeps running), restore into a fresh, empty database
+  (restoring over the old one with `--clean` fails on some apps' tables), start the app. E.g. Immich:
+
+      systemctl --user stop immich-server
+      podman exec immich-db dropdb -U immich --force immich
+      podman exec immich-db createdb -U immich immich
+      r "$IMG" dump --tag immich.pgdump latest immich.pgdump | podman exec -i immich-db pg_restore -U immich -d immich --exit-on-error
+      systemctl --user start immich-server
+
+  Infisical is the same with `infisical` (stop `infisical`). Nextcloud: first its roles,
+  `r "$IMG" dump --tag nextcloud-roles.sql latest nextcloud-roles.sql | podman exec -i nextcloud-db psql -U nextcloud`
+  (an "already exists" error is fine), then as above with `nextcloud`, keeping pg_restore **without**
+  `--no-owner` so its tables stay owned by its own role.
+- **A volume** (stop the app first), e.g. Navidrome:
+
+      systemctl --user stop navidrome
+      r -v navidrome-data:/data/navidrome-data "$IMG" restore --tag volumes latest --target / --include /data/navidrome-data
+      systemctl --user start navidrome
+
+## Old backups
+
+The restic server is append-only: this machine can add backups but never delete them (a hacked machine
+cannot destroy its own backups). Remove old ones on the server, as its README shows.
+{{#network}}
+This machine joins the Podman network `{{network}}` to reach the server: it runs on this same machine. That
+protects against mistakes, not against losing the disk; a second machine is better.
+{{/network}}
+## Alerts (optional)
+
+If you gave an Uptime Kuma push URL, every successful night sends one ping. In Kuma make it a **Push**
+monitor with a heartbeat interval of 26 hours: Kuma alerts when the ping **stops** (backups failing, the
+timer dead, the machine off). Add or change it later: `podman secret rm backup_heartbeat_url`, then run
+`./setup.sh` again.
+
+## Remove
+
+    ./setup.sh --uninstall          # stops the nightly job; your backups stay on the server

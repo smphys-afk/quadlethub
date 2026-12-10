@@ -1,0 +1,3 @@
+# restic's local cache (index and metadata): makes nightly runs fast. Rebuilt if removed.
+[Volume]
+VolumeName=qh-backup-cache

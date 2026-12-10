@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# setup.sh's health check: the backup server answers (the first time, the repository is created).
+exec bash "$(dirname "$0")/backup.sh" --check

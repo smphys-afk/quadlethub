@@ -54,15 +54,25 @@ downloads, backups) are never touched.
 
 ## Backing up
 
-What to keep, for each app:
+The easy way: install the **restic REST server** on a second machine, then the **Backups** entry on
+each machine with apps. Every night it backs up every app you installed with QuadletHub, encrypted:
+databases as consistent dumps (Postgres via `pg_dump`, Vaultwarden via its own online backup), every
+app volume read-only, caches skipped. Apps you add later are included automatically. The server is
+append-only, so a hacked machine cannot delete its own backups. Its README has the restore steps;
+practise one once, before you need it. Folders you picked for media are not volumes and are not
+included.
 
-- **Its volumes**: listed in the app's README under "Data and backup", and with
-  `podman volume ls`.
-- **Its passwords and keys**: Podman secrets. Save them in your password manager
-  (`podman secret ls`, then `podman secret inspect --showsecret <name>`), or let `setup.sh --kdbx`
-  store them in KeePassXC when you install.
+Whatever you use, keep these in your password manager:
 
-To copy a volume to a file, stop the app so the data is consistent, export, and start it again:
+- **The apps' passwords and keys**: Podman secrets (`podman secret ls`, then
+  `podman secret inspect --showsecret <name>`), or let `setup.sh --kdbx` store them in KeePassXC when
+  you install. Backups of an app whose key is lost (Infisical's encryption key) are useless.
+- **The backup repository password** (`backup_repository_password`): without it nobody can read the
+  backups, including you.
+
+### By hand
+
+To copy one volume to a file, stop the app so the data is consistent, export, and start it again:
 
 ```bash
 systemctl --user stop vaultwarden
@@ -71,10 +81,5 @@ systemctl --user start vaultwarden
 ```
 
 To restore, follow step 3 of [Moving off Docker](/quadlethub/docs/moving-off-docker#3-load-it-into-the-podman-volume)
-with your tar file.
-
-Apps with a PostgreSQL database (Immich, Nextcloud, Infisical) are safer to back up with a database
-dump; each README shows the command.
-
-Store backups on another disk or machine. The **restic REST server** app is a backup target for
-restic on your other machines.
+with your tar file. Apps with a PostgreSQL database (Immich, Nextcloud, Infisical) need a database
+dump instead of a copy of the running database's files; each README shows the command.

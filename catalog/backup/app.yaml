@@ -1,0 +1,27 @@
+id: backup
+name: Backups (restic)
+description: Nightly encrypted backups of every app you installed with QuadletHub, to a restic server on another machine. Databases are dumped consistently.
+category: Infrastructure
+upstream: https://github.com/restic/restic
+arch: [amd64, arm64]
+# No container of its own: a nightly job (qh-backup-run) runs restic in a throwaway hardened container.
+service: qh-backup-run
+port: null
+extra_ports: []
+mem: 1g
+min_ram_mb: 512
+requires_https: false
+health: check
+secrets:
+  - {name: server_password, ask: "Password of the restic server (on the server: podman secret inspect --showsecret restic-server_password)"}
+  - {name: repository_password, generate: 32}
+  - {name: heartbeat_url, ask: "Uptime Kuma push URL for a nightly 'backup done' ping (optional: press Enter to skip)", optional: true}
+fields:
+  - {id: repository, label: Backup server address, type: string, required: true, pattern: "^rest:https?://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9/_.-]*$", help: "rest:http://<server>:8140/backup/<this machine's name> (see the restic server's README)"}
+  - {id: network, label: Podman network to join (usually empty), type: string, required: false, pattern: "^[a-z0-9][a-z0-9_.-]*$", help: "only when the restic server runs on this same machine: restic-server"}
+members: []
+files: []
+# Its own cache is not worth backing up.
+backup:
+  skip: [qh-backup-cache]
+hidden: false

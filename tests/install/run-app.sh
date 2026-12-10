@@ -27,7 +27,7 @@ installed=()
 # Folder fields (*_path) point at the user's own data. Tests use throwaway folders under /tmp/qh-*,
 # created here with one sample file, so a read-only mount has something to read.
 made_dirs=()
-for p in $(node -e 'const v=require(process.argv[1]);for(const[k,x]of Object.entries(v))if(k.endsWith("_path"))console.log(x)' "$values/$id.json"); do
+for p in $(node -e 'const d=process.argv[1];const v=require(d+"/"+process.argv[2]+".json");const all=[v,...(v.requires_apps??[]).map(a=>require(d+"/"+a+".json"))];for(const x of all)for(const[k,p]of Object.entries(x))if(k.endsWith("_path"))console.log(p)' "$values" "$id"); do
   case $p in /tmp/qh-*) ;; *) echo "test folder $p must be under /tmp/qh-" >&2; exit 2 ;; esac
   mkdir -p "$p" && echo "QuadletHub test file" > "$p/readme.txt" && made_dirs+=("$p")
 done
@@ -57,8 +57,14 @@ render() { # <app-id> [extra render-cli flags...]
 
 install() { # <app-id>
   # Secrets the user would type (e.g. the DuckDNS token) get a dummy value: tests run with ACME off.
+  # "test_secrets" in the values copies one from an app installed first (the backup entry: the restic
+  # server's password).
   (cd "$work/$1" && . ./quadlethub.env &&
-    for s in $QH_SECRETS_ASK; do export "QH_SECRET_${s//-/_}=qh-test-dummy"; done &&
+    for s in $QH_SECRETS_ASK; do
+      from=$(node -e 'console.log((require(process.argv[1]).test_secrets??{})[process.argv[2]]??"")' "$values/$1.json" "$s")
+      if [ -n "$from" ]; then export "QH_SECRET_${s//-/_}=$(podman secret inspect --showsecret --format '{{.SecretData}}' "$from")"
+      else export "QH_SECRET_${s//-/_}=qh-test-dummy"; fi
+    done &&
     QH_NONINTERACTIVE=1 ./setup.sh --yes)
 }
 
@@ -105,6 +111,13 @@ if [ "$mode" = traefik ]; then
 else
   render "$id" || fail "render $id"
 fi
+
+# "requires_apps" in the values: apps this one needs installed first (the backup entry: a restic server).
+for dep in $(node -e 'for(const a of require(process.argv[1]).requires_apps??[])console.log(a)' "$values/$id.json"); do
+  render "$dep" || fail "render $dep"
+  install "$dep" || { diagnose "$dep"; fail "$dep install exited $?"; }
+  installed+=("$dep")
+done
 
 install "$id"; rc=$?
 installed+=("$id")

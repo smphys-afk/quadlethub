@@ -76,6 +76,10 @@ const caps = f.addedCaps.map((c) => `${c.cap} (${c.app})`).join(', ');
             <strong>{f.dropAll} of {f.containers} containers</strong> drop every Linux capability (checked).
             Added back: {caps || 'none'}.
           </li>
+          <li>
+            <strong>The nightly backup job</strong> runs restic in a throwaway container that is read-only, drops every
+            capability except DAC_READ_SEARCH (to read the apps' files for the backup) and cannot gain new privileges.
+          </li>
           <li><strong>{f.noNewPrivileges} of {f.containers} containers</strong> cannot gain new privileges (checked).</li>
           <li>
             <strong>{f.readOnly} of {f.containers} containers</strong> have a read-only root filesystem (checked){f.readOnlyOff.length > 0 && `; the others say why in their unit: ${f.readOnlyOff.map((r) => r.app).join(', ')}`}.

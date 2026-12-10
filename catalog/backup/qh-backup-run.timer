@@ -1,0 +1,11 @@
+[Unit]
+Description=QuadletHub: nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=30min
+# A run missed while the machine was off happens at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

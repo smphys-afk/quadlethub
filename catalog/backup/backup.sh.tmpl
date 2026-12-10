@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# QuadletHub backups: encrypted, app-consistent backups of every app installed with QuadletHub.
+# Run nightly by qh-backup-run.timer; run it by hand any time: systemctl --user start qh-backup-run
+#
+# What: for each installed app (~/.config/quadlethub/apps/<app>.env, written by its setup.sh):
+#   QH_BACKUP_DUMPS   "file|container|command" lines: the command runs inside the container and its
+#                     output is stored as <file> (databases: a consistent dump, never live files)
+#   QH_VOLUMES        its Podman volumes, mounted read-only into restic
+# Folders you chose for media (films, music, photo libraries) are not volumes and are NOT backed up.
+# Nothing unencrypted is written to disk: dumps stream straight into restic.
+#   backup.sh           back up now
+#   backup.sh --check   only check the server answers (and create the repository the first time)
+set -uo pipefail
+
+# Renovate updates this line like an Image= line in a unit.
+Image=docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+repository='{{repository}}'
+network='{{network}}'
+apps="${XDG_CONFIG_HOME:-$HOME/.config}/quadlethub/apps"
+host=$(hostname -s 2>/dev/null || echo machine)
+
+# restic in a hardened throwaway container. Root inside is you on the host; it keeps only
+# DAC_READ_SEARCH, to read volume files owned by the apps' own users. Read-only image.
+restic_in() {  # restic_in [podman args...] -- <restic args...>
+  local pargs=()
+  while [ "$1" != "--" ]; do pargs+=("$1"); shift; done; shift
+  podman run --rm -i --network "${network:-pasta}" \
+    --read-only --tmpfs /tmp --cap-drop ALL --cap-add DAC_READ_SEARCH \
+    --security-opt no-new-privileges --memory {{mem}} --pids-limit 200 \
+    --secret backup_server_password,type=env,target=RESTIC_REST_PASSWORD \
+    --secret backup_repository_password,type=env,target=RESTIC_PASSWORD \
+    -e "RESTIC_REPOSITORY=$repository" -e RESTIC_REST_USERNAME=backup \
+    -v qh-backup-cache:/cache -e RESTIC_CACHE_DIR=/cache \
+    "${pargs[@]}" "$Image" "$@"
+}
+
+if ! restic_in -- cat config >/dev/null 2>&1; then
+  echo "== creating the repository (first run)"
+  restic_in -- init || { echo "could not reach or create $repository"; exit 1; }
+fi
+[ "${1:-}" = --check ] && { echo "backup server OK"; exit 0; }
+
+failed=0 volumes=()
+for m in "$apps"/*.env; do
+  [ -f "$m" ] || continue
+  # shellcheck disable=SC1090  # an installed app's manifest, written by its setup.sh
+  eval "$(. "$m"; printf 'app=%q vols=%q dumps=%q\n' "$QH_APP" "${QH_VOLUMES:-}" "${QH_BACKUP_DUMPS:-}")"
+  # shellcheck disable=SC2154  # set by the eval above
+  for v in $vols; do volumes+=("$v"); done
+  while IFS='|' read -r file container cmd; do
+    [ -n "$file" ] || continue
+    echo "== $app: dump $file"
+    # pipefail: a failing dump fails the backup instead of storing a truncated file
+    if ! podman exec -i "$container" sh -c "$cmd" \
+        | restic_in -- backup --stdin --stdin-filename "$file" --host "$host" --tag dump --tag "$app" --tag "$file"; then
+      echo "   dump $file FAILED"; failed=1
+    fi
+  done <<< "$dumps"
+done
+if [ "${#volumes[@]}" -gt 0 ]; then
+  vargs=() paths=()
+  for v in "${volumes[@]}"; do vargs+=(-v "$v:/data/$v:ro"); paths+=("/data/$v"); done
+  echo "== volumes: ${volumes[*]}"
+  restic_in "${vargs[@]}" -- backup --host "$host" --tag volumes "${paths[@]}" || { echo "   volume backup FAILED"; failed=1; }
+fi
+# Sundays: check the repository can really be read back (5% of the data).
+if [ "$(date +%u)" = 7 ]; then
+  restic_in -- check --read-data-subset=5% || { echo "   check FAILED"; failed=1; }
+fi
+[ "$failed" = 0 ] || { echo "backup had failures"; exit 1; }
+echo "backup OK"
+# The optional Uptime Kuma push URL: Kuma alerts when this nightly ping STOPS arriving.
+if podman secret exists backup_heartbeat_url 2>/dev/null; then
+  url=$(podman secret inspect --showsecret --format '{''{.SecretData}''}' backup_heartbeat_url 2>/dev/null)
+  [ -z "$url" ] || curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null || echo "NOTE: the heartbeat ping failed" >&2
+fi
+exit 0
