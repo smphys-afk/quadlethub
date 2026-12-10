@@ -35,7 +35,11 @@ check() { # <label> <units-dir>
 ids=$(node "$root/tools/changed-apps.mjs" --all | node -e 'JSON.parse(require("fs").readFileSync(0,"utf8")).forEach(i=>console.log(i))')
 for id in $ids; do
   [ -f "$values/$id.json" ] || { echo "FAIL: $id has no tests/install/values/$id.json"; failed=1; continue; }
-  modes=(plain); [ "$id" != traefik ] && modes+=(traefik)
+  # The same modes CI installs (tools/changed-apps.mjs): apps without a web port have nothing to route.
+  read -r -a modes < <(node --input-type=module -e "
+    import { loadCatalog } from '$root/tools/catalog.mjs'; import { installMatrix } from '$root/tools/changed-apps.mjs';
+    const apps = (await loadCatalog('$root/catalog')).filter((a) => a.id === process.argv[1]);
+    console.log([...new Set(installMatrix(apps).map((m) => m.mode))].join(' '));" "$id")
   for mode in "${modes[@]}"; do
     flags=(); [ "$mode" = traefik ] && flags=(--traefik --no-acme)
     node "$root/tools/render-cli.mjs" --app "$id" --values "$values/$id.json" --out "$work/$id-$mode" "${flags[@]}" >/dev/null ||
