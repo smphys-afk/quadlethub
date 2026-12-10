@@ -1,0 +1,3 @@
+# Users, passkeys, OIDC clients and signing keys. Back this up together with the encryption key secret.
+[Volume]
+VolumeName=pocket-id-data

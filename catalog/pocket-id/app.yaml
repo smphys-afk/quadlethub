@@ -1,0 +1,20 @@
+id: pocket-id
+name: Pocket ID
+description: One passkey login (fingerprint or face, no passwords) for all your apps that support OpenID Connect.
+category: Security
+upstream: https://github.com/pocket-id/pocket-id
+arch: [amd64, arm64]
+service: pocket-id
+port: {host: 1411, container: 1411, path: /}
+extra_ports: []
+mem: 256m
+min_ram_mb: 128
+# Passkeys work only over HTTPS.
+requires_https: true
+health: http
+secrets:
+  - {name: encryption_key, generate: 32}
+fields: []
+members: []
+files: []
+hidden: true

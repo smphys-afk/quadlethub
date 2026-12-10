@@ -1,0 +1,5 @@
+[Network]
+NetworkName=pocket-id
+# No route out: Pocket ID needs no internet (no email, no GeoIP, analytics off).
+# Traefik joins this network; Traefik is the only way in.
+Internal=true
