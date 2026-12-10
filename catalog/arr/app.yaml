@@ -38,4 +38,4 @@ files:
   - {path: sabnzbd.container, when: sabnzbd}
   - {path: arr-sabnzbd-config.volume, when: sabnzbd}
   - {path: first-run.sh.tmpl, when: sabnzbd}
-hidden: true
+hidden: false
