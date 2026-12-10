@@ -15,6 +15,8 @@ NoNewPrivileges=true
 PodmanArgs=--memory=512m --pids-limit=300
 Environment=TZ={{tz}}
 Volume=arr-sonarr-config.volume:/config:U
+# Its API key, made by setup.sh (README: how to see it).
+Secret=arr_sonarr_api_key,type=env,target=SONARR__AUTH__APIKEY
 # Downloads AND library, one mount at /data in every app: an import is then a hardlink (instant, no
 # second copy); across two mounts it would be a full copy. "z": SELinux (Fedora, RHEL) allows access.
 Volume={{data_path}}:/data:z

@@ -11,7 +11,12 @@ mem: 512m
 min_ram_mb: 3072
 requires_https: false
 health: http
-secrets: []
+secrets:
+  # Radarr's and Sonarr's API keys, made by setup.sh and given to them at every start: Recyclarr (and you,
+  # README) can then use them without copying them from a web page.
+  - {name: radarr_api_key, generate: 32, charset: hex}
+  - {name: sonarr_api_key, generate: 32, charset: hex}
+  - {name: recyclarr_api_key, generate: 64, charset: hex}
 fields:
   - {id: data_path, label: Data folder, type: path, required: true, help: "ONE folder for downloads AND library, e.g. /home/you/data (media/ and downloads/ go inside; README); one folder so imports are instant hardlinks, not copies; it must exist"}
 members:
@@ -22,6 +27,7 @@ members:
   - {id: seerr, name: Seerr (request page), default: true, port: {host: 5055, container: 5055, path: /api/v1/status}}
   - {id: qbittorrent, name: qBittorrent (torrents), default: true, port: {host: 8085, container: 8085, path: /}}
   - {id: sabnzbd, name: SABnzbd (Usenet), default: true, port: {host: 8130, container: 8130, path: /}}
+  - {id: recyclarr, name: Recyclarr (TRaSH quality settings for Radarr and Sonarr), default: true}
 files:
   - {path: radarr.container, when: radarr}
   - {path: arr-radarr-config.volume, when: radarr}
@@ -38,4 +44,7 @@ files:
   - {path: sabnzbd.container, when: sabnzbd}
   - {path: arr-sabnzbd-config.volume, when: sabnzbd}
   - {path: first-run.sh.tmpl, when: sabnzbd}
+  - {path: recyclarr.container, when: recyclarr}
+  - {path: arr-recyclarr-config.volume, when: recyclarr}
+  - {path: recyclarr.yml.tmpl, when: recyclarr}
 hidden: false

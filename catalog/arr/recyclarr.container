@@ -1,0 +1,30 @@
+# Recyclarr: copies the TRaSH Guides' quality settings (sizes, profiles, custom formats) into Radarr and
+# Sonarr, on its own schedule; your settings file is ~/.config/quadlethub/arr/recyclarr.yml. No web page.
+[Unit]
+Description=Recyclarr (QuadletHub arr pod)
+
+[Container]
+Image=ghcr.io/recyclarr/recyclarr:9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7
+ContainerName=recyclarr
+Pod=arr.pod
+ReadOnly=true
+Mount=type=tmpfs,destination=/tmp,U=true
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=512m --pids-limit=200
+Environment=TZ={{tz}}
+# Its cache of the TRaSH Guides and its logs.
+Volume=arr-recyclarr-config.volume:/config:U
+Volume=%h/.config/quadlethub/arr/recyclarr.yml:/config/recyclarr.yml:ro,z
+# Recyclarr 9 is a small server (port 7982, inside the pod only) and will not start without a key for it.
+Secret=arr_recyclarr_api_key,type=env,target=RECYCLARR_API_KEY
+Secret=arr_radarr_api_key,type=env,target=RADARR_API_KEY
+Secret=arr_sonarr_api_key,type=env,target=SONARR_API_KEY
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

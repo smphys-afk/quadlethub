@@ -43,8 +43,11 @@ Navidrome for music) at `{{data_path}}/media`.
   Management on. Categories are created by the apps (radarr, sonarr, lidarr).
 {{/qbittorrent}}{{#sabnzbd}}- **SABnzbd**: the wizard asks for your Usenet provider (host, port 563, SSL, login). Folders and the
   categories radarr / sonarr / lidarr are already set (`/data/downloads/usenet`).
-{{/sabnzbd}}- **Prowlarr** → Indexers: add yours, Test. → Settings → Apps: add Radarr / Sonarr / Lidarr, server
-  `http://localhost:<port>`, each app's API key (its Settings → General); Prowlarr then hands every indexer to them.
+{{/sabnzbd}}- **API keys.** Radarr's and Sonarr's were made by setup.sh; see one with
+  `podman secret inspect --showsecret arr_radarr_api_key | grep SecretData` (or `arr_sonarr_api_key`).
+  Lidarr's and Prowlarr's are on their Settings → General page.
+- **Prowlarr** → Indexers: add yours, Test. → Settings → Apps: add Radarr / Sonarr / Lidarr, server
+  `http://localhost:<port>`, each app's API key; Prowlarr then hands every indexer to them.
 - **Radarr / Sonarr / Lidarr** → Settings → Media Management → root folder `/data/media/movies` (`tv`,
   `music`). → Download Clients:{{#qbittorrent}} qBittorrent, host `localhost`, port 8085, your login, category
   `radarr` / `sonarr` / `lidarr`;{{/qbittorrent}}{{#sabnzbd}} SABnzbd, host `localhost`, port 8130, its API key (Config → General),
@@ -52,6 +55,11 @@ Navidrome for music) at `{{data_path}}/media`.
 {{#bazarr}}- **Bazarr** → Settings → Radarr / Sonarr: host `localhost`, port 7878 / 8989, API key; Languages and Providers.
 {{/bazarr}}{{#seerr}}- **Seerr** → Settings → Services: Radarr and Sonarr, host `localhost`, their API keys.
 {{/seerr}}
+{{#recyclarr}}- **Recyclarr** (no page) copies the TRaSH Guides' quality settings into Radarr ("HD Bluray + WEB") and
+  Sonarr ("WEB-1080p") every night. Run it once now, after the root folders are set:
+  `podman exec recyclarr recyclarr sync`. Then choose that profile when you add a film or show. Its settings:
+  `~/.config/quadlethub/arr/recyclarr.yml` (then `systemctl --user restart recyclarr`).
+{{/recyclarr}}
 Check: request a public-domain film (e.g. *Nosferatu*, 1922). It lands in `{{data_path}}/media/movies/`;
 `stat -c %h` on the file shows 2 (a hardlink).
 
@@ -76,7 +84,8 @@ Check: request a public-domain film (e.g. *Nosferatu*, 1922). It lands in `{{dat
 {{/sabnzbd}}
 ## Data and backup
 
-Each app's settings are in a Podman volume `arr-<app>-config`. Your files are in `{{data_path}}`.
+Each app's settings are in a Podman volume `arr-<app>-config`; the Radarr, Sonarr and Recyclarr keys are
+Podman secrets (`arr_*_api_key`). Your files are in `{{data_path}}`.
 
 ## Remove
 
