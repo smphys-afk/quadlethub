@@ -111,9 +111,10 @@ never does it for you.
 
    It checks the rules before installing anything, keeps them in their own firewall table
    (`quadlethub`) and a small service that loads them at boot (and again after the `nftables` service
-   reloads). Running it again later keeps what an earlier run set up (`--dns`, `--iface`). If something
-   else on this machine already answers on 80 or 443 (a web server), it says so: that service stops
-   getting traffic from other machines. Undo: `sudo bash redirect.sh --remove`, then download the Traefik
+   reloads). Running it again later keeps what an earlier run set up (`--dns`, `--iface`). A program that
+   already listens on 80 or 443 on one address of its own (for example Tailscale's HTTPS on the tailnet
+   address) keeps that address: it is left out of the redirect. One that listens on every address (a web
+   server) stops getting traffic from other machines; the script says so. Undo: `sudo bash redirect.sh --remove`, then download the Traefik
    entry and your apps again with **Clean addresses** unticked.
 2. Your firewall now sees the **high** ports, not 80 and 443. If it blocks incoming ports, allow 8000 and
    8443 (the script prints the exact `ufw` or `firewalld` line).

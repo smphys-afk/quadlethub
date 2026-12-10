@@ -83,13 +83,30 @@ if [ "$dns" = 1 ]; then
 fi
 [ -n "$https" ] || [ -n "$dnsport" ] || die "nothing to redirect: neither Traefik nor AdGuard Home is installed (to undo, use --remove)"
 command -v nft >/dev/null || die "nft not found: install the 'nftables' package"
-# Something else already answering on these ports stops getting outside traffic once they are redirected.
-taken=$(ss -ltnuHp 2>/dev/null | awk -v want=" 80 443 ${dnsport:+53 }" '{ n = split($5, a, ":"); p = a[n]
-  if (index(want, " " p " ") && $0 !~ /rootlessport|pasta|conmon/) print "  port " p ": " $0 }' || true)
-if [ -n "$taken" ]; then
+# Other programs already on these ports. One bound to a single address (a VPN daemon serving HTTPS on its
+# own address) keeps it: the rules skip that address. One on every address would lose outside traffic.
+# Lines: "<kind> <port> <family> <address> <ss line>", kind = all (every address) or one.
+listeners=$(ss -ltnuHp 2>/dev/null | awk -v want=" 80 443 ${dnsport:+53 }" '$0 !~ /rootlessport|pasta|conmon/ {
+  ap = $5; n = split(ap, a, ":"); p = a[n]; if (!index(want, " " p " ")) next
+  addr = substr(ap, 1, length(ap) - length(p) - 1); sub(/%.*/, "", addr); gsub(/[][]/, "", addr)
+  fam = index(addr, ":") ? "ip6" : "ip"
+  kind = (addr == "0.0.0.0" || addr == "*" || addr == "::") ? "all" : "one"
+  print kind, p, fam, addr, $0 }' || true)
+declare -A keep=()
+while read -r kind port fam addr _; do
+  [ -n "$kind" ] || continue
+  if [ "$kind" = one ]; then keep[$fam:$port]+="${keep[$fam:$port]:+, }$addr"; fi
+done <<< "$listeners"
+if grep -q '^all ' <<< "$listeners"; then
   echo "NOTE: these already listen on a port that will be redirected; they stop getting traffic from other machines:"
-  echo "$taken"
+  awk '$1 == "all" { $1 = ""; $3 = ""; $4 = ""; print "  port " $2 ":" substr($0, index($0, $5) - 1) }' <<< "$listeners"
 fi
+if grep -q '^one ' <<< "$listeners"; then
+  echo "NOTE: left alone (another program listens on that address, so it is not redirected):"
+  awk '$1 == "one" { print "  " $4 " port " $2 ": " substr($0, index($0, $5)) }' <<< "$listeners"
+fi
+# "ip daddr != { a, b } " for the addresses other programs keep on this port, else nothing.
+skip() { local k="$1:$2"; [ -z "${keep[$k]:-}" ] || printf '%s daddr != { %s } ' "$1" "${keep[$k]}"; }
 match=""
 if [ -n "$iface" ]; then
   [ -d "$sysnet/$iface" ] || die "no interface called $iface (see: ls /sys/class/net)"
@@ -106,18 +123,18 @@ tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
     echo "    chain prerouting {"
     echo "        type nat hook prerouting priority dstnat; policy accept;"
     if [ -n "$https" ]; then
-      echo "        ${match}fib daddr type local tcp dport 80 redirect to :$http"
-      echo "        ${match}fib daddr type local tcp dport 443 redirect to :$https"
+      echo "        ${match}fib daddr type local $(skip $fam 80)tcp dport 80 redirect to :$http"
+      echo "        ${match}fib daddr type local $(skip $fam 443)tcp dport 443 redirect to :$https"
     fi
-    [ -z "$dnsport" ] || echo "        ${match}fib daddr type local meta l4proto { tcp, udp } th dport 53 redirect to :$dnsport"
+    [ -z "$dnsport" ] || echo "        ${match}fib daddr type local $(skip $fam 53)meta l4proto { tcp, udp } th dport 53 redirect to :$dnsport"
     echo "    }"
     # Connections this machine makes to itself (a desktop that also runs the apps) never pass prerouting.
     # Web ports only: redirecting 53 here would catch the machine's own DNS lookups.
     if [ -n "$https" ]; then
       echo "    chain output {"
       echo "        type nat hook output priority -100; policy accept;"
-      echo "        fib daddr type local tcp dport 80 redirect to :$http"
-      echo "        fib daddr type local tcp dport 443 redirect to :$https"
+      echo "        fib daddr type local $(skip $fam 80)tcp dport 80 redirect to :$http"
+      echo "        fib daddr type local $(skip $fam 443)tcp dport 443 redirect to :$https"
       echo "    }"
     fi
     echo "}"

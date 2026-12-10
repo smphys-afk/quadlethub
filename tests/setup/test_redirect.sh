@@ -69,6 +69,16 @@ test_unit_survives_nftables_restart() { new_case; rc=$(run)
   ok follows-nftables 'grep -q "^PartOf=nftables.service" "$(UNIT)" && grep -q "^After=.*nftables.service" "$(UNIT)"'; }
 test_warns_existing_listener() { new_case; export STUB_SS='tcp LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("nginx",pid=9,fd=6))'; rc=$(run)
   ok warn-listener '[ "$rc" = 0 ] && grep -q "nginx.*443\|443.*nginx" "$T/out"'; }
+# A program bound to one address (e.g. a VPN daemon serving HTTPS on its own address) keeps that address:
+# the rules skip it in both chains and both families, the other addresses are still redirected.
+test_keeps_address_bound_listener() { new_case
+  export STUB_SS=$'tcp LISTEN 0 4096 192.0.2.7%vpn0:443 0.0.0.0:* users:(("vpnd",pid=5,fd=3))\ntcp LISTEN 0 4096 [2001:db8::7]%vpn0:443 [::]:* users:(("vpnd",pid=5,fd=4))'
+  rc=$(run)
+  ok keep-v4 '[ "$rc" = 0 ] && [ "$(grep -c "ip daddr != { 192.0.2.7 } tcp dport 443 redirect to :8443" "$(R)")" = 2 ]'
+  ok keep-v6 '[ "$(grep -c "ip6 daddr != { 2001:db8::7 } tcp dport 443 redirect to :8443" "$(R)")" = 2 ]'
+  ok keep-80-untouched '! grep -q "daddr != .* dport 80 " "$(R)"'
+  ok keep-says 'grep -q "vpnd" "$T/out" && grep -qi "left alone" "$T/out" && ! grep -q "stop getting traffic" "$T/out"'; }
+
 test_remove_says_untick() { new_case; run >/dev/null; rc=$(run --remove)
   ok remove-untick '[ "$rc" = 0 ] && grep -qi "untick" "$T/out"'; }
 
