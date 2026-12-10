@@ -6,8 +6,8 @@ description: Update an app, remove it, and back up its data.
 
 ## Updating an app
 
-Every image is pinned to an exact version, so nothing changes behind your back. QuadletHub updates
-the pins when new versions pass its tests. To take an update, download the app again from its page
+Every image is pinned to an exact version, so nothing changes behind your back. A new version reaches
+the catalog only after the same real installs every app gets in its tests. To take an update, download the app again from its page
 (with the same choices as before) and run its setup script:
 
 ```bash
@@ -42,8 +42,8 @@ An update across a major starts the new Postgres **empty**, in a new folder of t
 (`/var/lib/postgresql/19/docker`); the old data stays untouched beside it. You carry the data across
 with a dump, and prove nothing was lost by counting the rows of every table before and after.
 
-Rehearsed with Postgres 18.7 to 19.0 on this exact layout, and used in production for 17 to 18 (Infisical:
-789 of 789 tables identical; Nextcloud: 201 of 201). The example is Infisical (`infisical`, database and
+Rehearsed with Postgres 18.7 to 19.0 on this exact layout (`tests/install/pg-major-rehearsal.sh` in the
+repository). The example is Infisical (`infisical`, database and
 user `infisical`). For Nextcloud stop `nextcloud-app` and use `nextcloud`; for Immich follow Immich's own
 release notes, which ship their own database image.
 
@@ -121,7 +121,7 @@ The easy way: install the **restic REST server** on a second machine, then the *
 each machine with apps. Every night it backs up every app you installed with QuadletHub, encrypted:
 databases as consistent dumps (Postgres via `pg_dump`, Vaultwarden via its own online backup), every
 app volume read-only, caches skipped. Apps you add later are included automatically. The server is
-append-only, so a hacked machine cannot delete its own backups. Its README has the restore steps;
+append-only, so a hacked machine cannot delete or overwrite its old backups. Its README has the restore steps;
 practise one once, before you need it. Folders you picked for media are not volumes and are not
 included.
 

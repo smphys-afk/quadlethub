@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/DocsLayout.astro
 title: Traefik and HTTPS names
-description: Give every app an https address with a free DuckDNS name and one wildcard certificate.
+description: Give every app an https address with a free DuckDNS name or your own domain, and one wildcard certificate.
 ---
 
 Without Traefik, you open each app by its port: `http://192.168.1.20:8096`. With Traefik, every app
@@ -47,8 +47,18 @@ unzip traefik.zip && cd traefik && ./setup.sh
 ```
 
 Traefik listens on **8443** (HTTPS) and **8000** (HTTP, which redirects to HTTPS): a normal user
-cannot use 443 and 80 (see [Clean addresses](#clean-addresses-no-8443)). The first certificate can take
-a minute or two.
+cannot use 443 and 80 (see [Clean addresses](#clean-addresses-no-8443)). If `setup.sh` says one of them
+is already in use, download the entry again with other ports in the form (for example HTTP port 8081).
+The first certificate can take a minute or two.
+
+To open the apps from other devices (phones, laptops), the machine's firewall must let them reach
+these two ports. Debian and Ubuntu have no firewall on by default; with `ufw` or on Fedora Server
+(`firewalld`), allow them once:
+
+```bash
+sudo ufw allow 8000,8443/tcp                                                   # ufw
+sudo firewall-cmd --permanent --add-port={8000,8443}/tcp && sudo firewall-cmd --reload   # firewalld
+```
 
 ## 3. Install apps with Traefik
 
@@ -61,15 +71,16 @@ reachable through Traefik.
 
 ## When the name does not work at home
 
-Test it from another computer at home:
+Test it from another computer at home (with your own domain: `jellyfin.home.example.com`):
 
 ```bash
 nslookup jellyfin.myhome.duckdns.org
 ```
 
-It must answer with your machine's home address. If the lookup fails although DuckDNS shows the
-right address, your router is blocking it: many routers drop DNS answers that point at a home
-address (*DNS rebinding protection*). Allow your DuckDNS name in the router. Menu names vary by
+It must answer with your machine's home address. If the lookup fails although DuckDNS (or your
+Cloudflare record) shows the right address, your router is blocking it: many routers drop DNS answers
+that point at a home address (*DNS rebinding protection*). Allow your DuckDNS name or domain in the
+router; the examples below use `myhome.duckdns.org`. Menu names vary by
 firmware version:
 
 - **FRITZ!Box:** Home Network → Network → Network Settings → DNS rebind protection: add

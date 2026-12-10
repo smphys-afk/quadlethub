@@ -4,8 +4,7 @@ title: Rootless basics
 description: The few things to know about running apps as a normal user with Podman and systemd.
 ---
 
-QuadletHub apps run as a **normal user**, not root. That is what keeps a broken or hostile app from
-taking over the machine. This page covers the handful of things that work differently from Docker.
+QuadletHub apps run as a **normal user**, so an app never has root rights on the machine. This page covers the handful of things that work differently from Docker.
 
 ## Which user
 
@@ -19,6 +18,10 @@ sudo passwd apps
 Then **log in as that user directly**: over SSH (`ssh apps@<machine>`) or at the desktop or console.
 Do not switch with `su` or `sudo -u`: those do not start the user's own systemd, and nothing below
 works without it. The check script reports this as "systemd user session".
+
+If your SSH server only lets listed users in (an `AllowUsers` line in `/etc/ssh/sshd_config` or
+`/etc/ssh/sshd_config.d/`), add the new user there, or the login is refused with "not listed in
+AllowUsers" in `journalctl -u sshd`.
 
 ## Linger: keep apps running
 

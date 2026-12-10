@@ -16,8 +16,7 @@ rootless basics, move your apps over, then optionally add HTTPS with Traefik.
 
 Every app setup has the same safe defaults, so you do not have to learn them first:
 
-- **Rootless:** containers run as your normal user. A broken or hostile app cannot become root on
-  the machine.
+- **Rootless:** containers run as your normal user, never as root on the machine.
 - **Read-only container filesystem:** the app's image cannot be changed while it runs. Data lives
   in named Podman volumes.
 - **No capabilities, no new privileges:** all Linux capabilities are dropped.
@@ -88,7 +87,7 @@ sudo loginctl enable-linger $USER
 2. Fill in the form. The defaults are fine for most people: the time zone comes from your browser,
    and the port is the app's usual one. The preview shows every file that goes into the zip.
 3. Click **Download zip**. The zip is made in your browser; nothing is sent anywhere.
-4. Copy the zip to the machine and run:
+4. Copy the zip to the machine (from another computer: `scp jellyfin.zip apps@<machine>:`) and run:
 
 ```bash
 unzip jellyfin.zip && cd jellyfin && ./setup.sh
@@ -117,6 +116,6 @@ the database's master password once and never saves it:
 ## Where to go next
 
 - Coming from Docker? Read [Moving off Docker](/quadlethub/docs/moving-off-docker).
-- Want `https://jellyfin.myhome.duckdns.org` instead of a port number? Read
+- Want `https://jellyfin.myhome.duckdns.org` (or your own domain) instead of a port number? Read
   [Traefik and HTTPS names](/quadlethub/docs/traefik-duckdns).
 - Something went wrong? See [Troubleshooting](/quadlethub/docs/troubleshooting).
