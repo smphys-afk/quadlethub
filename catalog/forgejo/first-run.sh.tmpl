@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Forgejo's admin account, made for you. Its command line can only add users once Forgejo has written
+# its config and database, so this starts it once in a throwaway container with no network, waits until
+# it answers, then creates "siteadmin" with the password setup.sh made. Does nothing if an admin exists.
+# The password reaches the container as a Podman secret: it never appears in a command line here.
+set -euo pipefail
+image=$(sed -n 's/^Image=//p' "$QH_UNITS/forgejo.container")
+[ -n "$image" ] || { echo "first-run: no Image= in forgejo.container" >&2; exit 1; }
+name=forgejo-first-run
+common=(--user 1000:1000 --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges
+  -v forgejo-data:/var/lib/gitea:U -e FORGEJO__database__DB_TYPE=sqlite3 -e FORGEJO__security__INSTALL_LOCK=true)
+
+has_admin() {   # read-only: lists admins from the database (safe while Forgejo itself runs)
+  podman run --rm "${common[@]}" --entrypoint forgejo "$image" admin user list --admin 2>/dev/null | awk 'NR>1' | grep -q .
+}
+if podman run --rm "${common[@]}" --entrypoint test "$image" -f /var/lib/gitea/custom/conf/app.ini && has_admin; then
+  exit 0   # set up already
+fi
+
+podman rm -f "$name" >/dev/null 2>&1 || true
+trap 'podman rm -f "$name" >/dev/null 2>&1 || true' EXIT
+podman run -d --name "$name" "${common[@]}" \
+  --secret forgejo_admin_password,type=env,target=QH_ADMIN_PASSWORD "$image" >/dev/null
+for _ in $(seq 90); do
+  podman exec "$name" curl -fs -o /dev/null http://localhost:3000/api/healthz 2>/dev/null && break
+  sleep 1
+done
+echo "==> Forgejo: creating the admin account (once)"
+# shellcheck disable=SC2016  # $QH_ADMIN_PASSWORD is expanded inside the container
+podman exec "$name" sh -c 'forgejo admin user create --admin --username siteadmin --email admin@localhost \
+  --password "$QH_ADMIN_PASSWORD" --must-change-password=false >/dev/null'
+podman stop -t 10 "$name" >/dev/null

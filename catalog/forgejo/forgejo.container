@@ -1,0 +1,53 @@
+# Forgejo: a git server with issues, pull requests and Actions. Admin user "siteadmin" ("admin" is reserved), password made by
+# setup.sh (README). New accounts only by the admin; sign-up is off.
+[Unit]
+Description=Forgejo (QuadletHub)
+
+[Container]
+Image=codeberg.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+ContainerName=forgejo
+Network=forgejo.network
+{{^traefik}}
+PublishPort={{port}}:3000
+{{/traefik}}
+# Forgejo's own SSH server (git clone/push over SSH), not HTTP: published even behind Traefik.
+PublishPort=2222:2222
+# The rootless image's own user git (UID 1000), not 65534: :U re-owns the data volume to it.
+# Strict otherwise: read-only image, no capabilities.
+User=1000:1000
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+Volume=forgejo-data.volume:/var/lib/gitea:U
+# Settings: written into app.ini at every start, so a new QuadletHub download applies them.
+{{#traefik}}
+Environment=FORGEJO__server__DOMAIN={{subdomain}}.{{domain}}.duckdns.org
+Environment=FORGEJO__server__ROOT_URL={{public_url}}/
+{{/traefik}}
+{{^traefik}}
+# setup.sh puts this machine's LAN address here: links and clone addresses use it.
+Environment=FORGEJO__server__DOMAIN=__HOST__
+Environment=FORGEJO__server__ROOT_URL=http://__HOST__:{{port}}/
+{{/traefik}}
+Environment=FORGEJO__server__START_SSH_SERVER=true
+Environment=FORGEJO__server__SSH_PORT=2222
+Environment=FORGEJO__server__SSH_LISTEN_PORT=2222
+Environment=FORGEJO__database__DB_TYPE=sqlite3
+# The install page is skipped: setup.sh's first-run step created the admin account.
+Environment=FORGEJO__security__INSTALL_LOCK=true
+Environment=FORGEJO__service__DISABLE_REGISTRATION=true
+HealthCmd=curl -fs http://localhost:3000/api/healthz
+HealthInterval=30s
+HealthStartPeriod=60s
+Notify=healthy
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

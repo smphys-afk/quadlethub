@@ -1,0 +1,20 @@
+id: forgejo
+name: Forgejo
+description: "Your own git server, like GitHub at home: repositories, issues, pull requests, releases, Actions. Clone over HTTPS or SSH."
+category: Development
+upstream: https://codeberg.org/forgejo/forgejo
+arch: [amd64, arm64]
+service: forgejo
+port: {host: 3010, container: 3000, path: /api/healthz}
+extra_ports:
+  - {host: 2222, proto: tcp}
+mem: 512m
+min_ram_mb: 256
+requires_https: false
+health: http
+secrets:
+  - {name: admin_password, generate: 24}
+fields: []
+members: []
+files: []
+hidden: true

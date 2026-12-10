@@ -1,0 +1,4 @@
+[Network]
+NetworkName=forgejo
+# Not internal: mirrors and "New migration" (from GitHub, GitLab, ...) fetch from the internet.
+# {{#traefik}}Traefik joins this network for the web page; {{/traefik}}SSH is published directly.

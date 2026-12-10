@@ -1,0 +1,4 @@
+# Everything: repositories, the SQLite database, attachments, LFS and the config (custom/conf/app.ini,
+# with its secret keys). Back this up.
+[Volume]
+VolumeName=forgejo-data

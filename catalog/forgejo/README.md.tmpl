@@ -1,0 +1,44 @@
+# Forgejo
+
+Forgejo answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+Git over SSH uses port **2222**.
+
+## First login
+
+setup.sh already created the admin account. User **siteadmin** (Forgejo reserves "admin"), with the password it made:
+
+    podman secret inspect --showsecret forgejo_admin_password | grep SecretData
+
+(or from KeePassXC if you ran setup.sh with `--kdbx`). Sign-up is off: add people yourself under
+Site administration → User accounts. Use the admin account for administration, and make yourself a
+normal account for daily work.
+
+## SSH
+
+Add your public key under Settings → SSH / GPG keys, then clone with the address Forgejo shows, e.g.
+
+    git clone ssh://git@{{#traefik}}{{subdomain}}.{{domain}}.duckdns.org{{/traefik}}{{^traefik}}<this machine>{{/traefik}}:2222/you/project.git
+
+## Moving from GitHub
+
+"+" → New migration → GitHub: repositories with issues, pull requests, releases and wiki. Mirrors
+(Forgejo pulls a repository on a schedule, or pushes yours to GitHub) are in each repository's settings.
+
+## Why these settings
+
+- The rootless image's own user `git` (1000), read-only image, no capabilities.
+- The install page is skipped (`INSTALL_LOCK`): setup.sh's first-run step created the admin account in a
+  throwaway container with no network, so nobody else can claim the server first.
+- SQLite instead of a database server: plenty for a home or a small team, and one volume to back up.
+- Its network can reach the internet, for migrations and mirrors.
+- SSH is Forgejo's own built-in server on port 2222 (rootless containers cannot use 22).
+
+## Data and backup
+
+Everything is in the Podman volume `forgejo-data`: repositories, database, attachments and the config
+with its secret keys. Back it up while Forgejo is stopped, or use `forgejo dump` (Forgejo's docs).
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps forgejo-data and the password
+    ./setup.sh --uninstall --purge  # also deletes them: all repositories are gone
