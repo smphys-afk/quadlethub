@@ -1,0 +1,3 @@
+[Network]
+NetworkName=beszel-agent
+# Not internal: the agent dials out to the hub (on your LAN, or through Traefik).

@@ -1,0 +1,30 @@
+# Beszel agent
+
+Reports this machine ("{{system_name}}") to your Beszel hub at {{hub_url}}. It dials out; it opens no port.
+
+## Install
+
+    ./setup.sh
+
+It asks for the **token** from the hub (Add System). The machine shows up in the hub within a minute.
+
+## What it measures
+
+CPU, memory, load, temperatures and the disk Podman keeps containers on. Not measured, on purpose:
+
+- **Network traffic** of the machine: that needs the host network (`Network=host`), which gives the
+  container every port of the machine.
+- **Per-container stats**: that needs the Podman socket, which lets the container control Podman.
+
+Both would undo this container's isolation. Beszel's own non-container agent (a binary run by systemd)
+measures everything, if you want that instead.
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only, no capabilities, no published port.
+- It talks only to a hub holding the private half of the key you entered.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps the fingerprint and the token
+    ./setup.sh --uninstall --purge  # also deletes them; the hub then needs a new token for this machine

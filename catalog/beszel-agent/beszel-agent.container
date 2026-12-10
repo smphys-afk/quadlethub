@@ -1,0 +1,44 @@
+# Beszel agent: dials OUT to your Beszel hub over a WebSocket and reports this machine. Opens no port.
+# Measures the host's CPU, memory, load, temperatures and the disk Podman stores containers on; NOT
+# network traffic or per-container stats (those need the host network and the Podman socket: README).
+[Unit]
+Description=Beszel agent (QuadletHub)
+
+[Container]
+Image=docker.io/henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+ContainerName=beszel-agent
+Network=beszel-agent.network
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+# A secret's mount point cannot be created in a read-only image on some crun versions: give secrets
+# their own writable folder.
+Tmpfs=/run/secrets
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=50
+Environment=TZ={{tz}}
+# The machine's name in the hub.
+HostName={{system_name}}
+Volume=beszel-agent-data.volume:/var/lib/beszel-agent:U
+Environment=HUB_URL={{hub_url}}
+# No SSH listener: the WebSocket to the hub is the only connection.
+Environment=DISABLE_SSH=true
+# The hub's PUBLIC key: the agent only talks to a hub holding the matching private key.
+Environment="KEY={{hub_key}}"
+# This machine's registration token (a secret, asked by setup.sh).
+Secret=beszel-agent_token,type=mount,uid=65534,gid=65534,mode=0400
+Environment=TOKEN_FILE=/run/secrets/beszel-agent_token
+# Exec form: the image has no shell, so the usual form (run through /bin/sh) always fails.
+HealthCmd=["/agent","health"]
+HealthInterval=60s
+HealthStartPeriod=60s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

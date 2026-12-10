@@ -1,0 +1,3 @@
+# The agent's fingerprint: how the hub recognises this machine across restarts.
+[Volume]
+VolumeName=beszel-agent-data

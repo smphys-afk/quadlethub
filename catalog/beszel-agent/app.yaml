@@ -1,0 +1,22 @@
+id: beszel-agent
+name: Beszel agent
+description: "Reports this machine's CPU, memory, disk and temperatures to your Beszel hub. Install the Beszel hub first, then this on each machine."
+category: Monitoring
+upstream: https://github.com/henrygd/beszel
+arch: [amd64, arm64]
+service: beszel-agent
+port: null
+extra_ports: []
+mem: 128m
+min_ram_mb: 64
+requires_https: false
+health: container
+secrets:
+  - {name: token, ask: "Token (Beszel hub: Add System)"}
+fields:
+  - {id: hub_url, label: Hub address, type: string, required: true, pattern: "^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$", help: "the address you open Beszel at, e.g. the https address you open the hub at; for a hub on this same machine: http://host.containers.internal:8090"}
+  - {id: hub_key, label: Hub public key, type: string, required: true, pattern: "^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$", help: "from the hub: Add System, Public Key (starts with ssh-ed25519)"}
+  - {id: system_name, label: Name of this machine, type: string, required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$", help: "the name you gave it under Add System"}
+members: []
+files: []
+hidden: true
