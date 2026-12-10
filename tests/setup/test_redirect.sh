@@ -31,6 +31,13 @@ test_default_ports() { new_case; rc=$(run)
   ok checked-first '[ "$(grep -n "^nft -c -f" "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n "systemctl restart" "$STUB_LOG" | cut -d: -f1)" ]'
   ok no-dns '! grep -q "dport 53" "$(R)"'
   ok firewall-hint 'grep -q "8000,8443" "$T/out"'; }
+# The machine itself (a desktop that also runs the apps) reaches its own apps without the port too:
+# a nat output chain for 80/443 only, never 53 (that would catch the machine's own DNS lookups).
+test_local_output() { new_case; add_adguard; rc=$(run --dns --iface eth9)
+  out=$(awk '/chain output/,/}/' "$(R)")
+  ok local-output '[ "$rc" = 0 ] && grep -q "type nat hook output priority -100;" <<< "$out" && grep -q "^        fib daddr type local tcp dport 443 redirect to :8443$" <<< "$out" && grep -q "^        fib daddr type local tcp dport 80 redirect to :8000$" <<< "$out"'
+  ok local-output-no-dns '! grep -q "dport 53" <<< "$out"'; }
+
 test_custom_ports() { new_case 9000 9443; rc=$(run)
   ok custom '[ "$rc" = 0 ] && grep -q "dport 80 redirect to :9000" "$(R)" && grep -q "dport 443 redirect to :9443" "$(R)"'; }
 test_dns() { new_case; add_adguard; rc=$(run --dns)

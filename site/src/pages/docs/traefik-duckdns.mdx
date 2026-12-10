@@ -121,10 +121,10 @@ never does it for you.
    visits then redirect to `https://…` without a port). On each app's page, tick **Clean addresses** too;
    the form remembers it (in this browser, so untick it for a second server without the redirect).
 
-Check from another machine: `https://<app>.myhome.duckdns.org` opens. Two things to know:
+Check: `https://<app>.myhome.duckdns.org` opens, without the port. Two things to know:
 
-- Only connections arriving from **other machines** are redirected. On the server itself, use the
-  `:8443` address.
+- It works from other machines and from the server itself (a desktop that also runs the apps). Only
+  web ports are redirected for the server's own connections; its own DNS lookups are left alone.
 - `sudo nft list table ip quadlethub` shows the rules; `sudo ss -tlpn` should show Traefik on 8000/8443
   and nothing of QuadletHub's on 80/443.
 

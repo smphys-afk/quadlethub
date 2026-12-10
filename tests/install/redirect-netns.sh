@@ -42,9 +42,15 @@ out=$(podman run --rm --network "$net" "$img" bash -c "
   exec 3<>/dev/tcp/$net-srv/443; head -c 10 <&3; echo
   exec 4<>/dev/tcp/$net-srv/80; head -c 9 <&4; echo" 2>&1 || true)
 dnsout=$(podman run --rm --network "$net" "$img" bash -c "exec 5<>/dev/udp/$net-srv/53; printf q >&5; timeout 3 head -c 8 <&5" 2>&1 || true)
-echo "$out"; echo "$dnsout"
-if [ "$(printf '%s\n' "$out" | sed -n 1p)" = https-8443 ] && [ "$(printf '%s\n' "$out" | sed -n 2p)" = http-8000 ] && [ "$dnsout" = dns-1053 ]; then
-  echo "PASS: 443->8443, 80->8000, 53/udp->1053, rerun keeps one table"
+# The server reaching itself (a desktop that runs the apps): its own address on 443/80, via the output chain.
+self=$(podman exec "$net-srv" bash -c '
+  a=$(hostname -I | cut -d" " -f1)
+  exec 3<>/dev/tcp/$a/443; head -c 10 <&3; echo
+  exec 4<>/dev/tcp/127.0.0.1/80; head -c 9 <&4; echo' 2>&1 || true)
+echo "$out"; echo "$dnsout"; echo "$self"
+if [ "$(printf '%s\n' "$out" | sed -n 1p)" = https-8443 ] && [ "$(printf '%s\n' "$out" | sed -n 2p)" = http-8000 ] && [ "$dnsout" = dns-1053 ] \
+   && [ "$(printf '%s\n' "$self" | sed -n 1p)" = https-8443 ] && [ "$(printf '%s\n' "$self" | sed -n 2p)" = http-8000 ]; then
+  echo "PASS: 443->8443, 80->8000, 53/udp->1053, from the machine itself too, rerun keeps one table"
 else
   echo FAIL; exit 1
 fi

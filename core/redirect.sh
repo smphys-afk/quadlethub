@@ -111,6 +111,15 @@ tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
     fi
     [ -z "$dnsport" ] || echo "        ${match}fib daddr type local meta l4proto { tcp, udp } th dport 53 redirect to :$dnsport"
     echo "    }"
+    # Connections this machine makes to itself (a desktop that also runs the apps) never pass prerouting.
+    # Web ports only: redirecting 53 here would catch the machine's own DNS lookups.
+    if [ -n "$https" ]; then
+      echo "    chain output {"
+      echo "        type nat hook output priority -100; policy accept;"
+      echo "        fib daddr type local tcp dport 80 redirect to :$http"
+      echo "        fib daddr type local tcp dport 443 redirect to :$https"
+      echo "    }"
+    fi
     echo "}"
   done
 } > "$tmp"
