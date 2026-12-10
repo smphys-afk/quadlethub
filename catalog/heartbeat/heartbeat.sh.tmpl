@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# QuadletHub disk heartbeat: ping Uptime Kuma only while {{mount}} is mounted and under {{max_percent}}% full.
+# Silence is the alarm: Kuma alerts when the pings STOP (disk filling up, drive gone, machine off).
+# The push URL holds the monitor's token, so it is a Podman secret and is never printed.
+# Always exits 0: a failed ping is not an error of this machine.
+set -u
+mnt='{{mount}}' max='{{max_percent}}'
+mountpoint -q "$mnt" || exit 0
+pct=$(df --output=pcent "$mnt" 2>/dev/null | tail -n1 | tr -dc '0-9')
+[ -n "$pct" ] && [ "$pct" -lt "$max" ] || exit 0
+url=$(podman secret inspect --showsecret --format '{''{.SecretData}''}' heartbeat_url 2>/dev/null)
+[ -n "$url" ] || { echo "heartbeat: no push URL (podman secret heartbeat_url); run ./setup.sh again" >&2; exit 0; }
+curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null || echo "heartbeat: the ping to Kuma failed" >&2
+exit 0

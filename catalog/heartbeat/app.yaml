@@ -1,0 +1,22 @@
+id: heartbeat
+name: Disk heartbeat (Uptime Kuma)
+description: Pings an Uptime Kuma push monitor every 10 minutes while a disk is mounted and has room. Kuma alerts when the pings stop, so a full disk, a vanished drive or a dead machine is caught.
+category: Infrastructure
+upstream: https://github.com/louislam/uptime-kuma
+arch: [amd64, arm64]
+# No container: a timer runs a tiny script on the host (df + curl).
+service: qh-heartbeat-disk
+port: null
+extra_ports: []
+mem: 64m
+min_ram_mb: 0
+requires_https: false
+health: check
+secrets:
+  - {name: url, ask: "Uptime Kuma push URL (in Kuma: Add New Monitor, type Push; copy its URL)"}
+fields:
+  - {id: mount, label: Disk to watch (its mount point), type: string, required: true, default: "/", pattern: "^/([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)?$", help: "/ for the system disk, or where a data drive is mounted, e.g. /mnt/data; if it is not mounted, no ping is sent"}
+  - {id: max_percent, label: Alarm when fuller than (%), type: string, required: true, default: "90", pattern: "^[1-9][0-9]?$"}
+members: []
+files: []
+hidden: false

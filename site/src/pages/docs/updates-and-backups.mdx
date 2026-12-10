@@ -70,6 +70,12 @@ Whatever you use, keep these in your password manager:
 - **The backup repository password** (`backup_repository_password`): without it nobody can read the
   backups, including you.
 
+### Alerts when something stops
+
+Install **Uptime Kuma**, then give the Backups entry its optional push URL: Kuma alerts when a night's
+backup does not report in. The **Disk heartbeat** entry does the same for a disk filling up or a drive
+dropping off. Both work the same way: no news is the alarm, so a machine that is off is caught too.
+
 ### By hand
 
 To copy one volume to a file, stop the app so the data is consistent, export, and start it again:

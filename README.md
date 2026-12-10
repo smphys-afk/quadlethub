@@ -20,7 +20,7 @@ service, with no Docker, no root and no compose file.
   wildcard certificate, without opening anything to the internet.
 
 The catalog has 22 apps (Jellyfin, Navidrome, Immich, Nextcloud, Vaultwarden, Forgejo, the arr stack
-and more) plus nightly encrypted Backups of all of them. The [setup guide](https://smphys-afk.github.io/quadlethub/docs/getting-started) covers
+and more) plus nightly encrypted Backups of all of them and a disk heartbeat for Uptime Kuma. The [setup guide](https://smphys-afk.github.io/quadlethub/docs/getting-started) covers
 installing Podman 5, moving data off Docker, Traefik with DuckDNS, updates and backups.
 
 ## Repository layout

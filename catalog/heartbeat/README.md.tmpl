@@ -1,0 +1,39 @@
+# Disk heartbeat (Uptime Kuma)
+
+Every 10 minutes this machine pings your Uptime Kuma **push monitor**, but only while `{{mount}}` is
+mounted and less than {{max_percent}}% full. Silence is the alarm: when the pings stop, Kuma alerts you.
+That catches a filling disk, a data drive that dropped off, and a machine that is off or offline.
+
+## Set up the monitor in Kuma (before you install)
+
+Add New Monitor, type **Push**, a name like `<this machine> disk`, **heartbeat interval 30 minutes**
+(three missed pings), retries 0, and your notification. Kuma shows the push URL: that is what
+`setup.sh` asks for. It contains the monitor's token, so it is stored as the Podman secret
+`heartbeat_url` and never printed. Keep it in your password manager too.
+
+The install sends one ping straight away: the monitor turns green.
+
+## More disks
+
+One entry watches one disk. For a second disk, use a separate user account, or copy
+`~/.config/quadlethub/heartbeat/heartbeat.sh`, change the mount point and secret name, and add a timer
+the same way as `qh-heartbeat-disk.timer`.
+
+## Check
+
+    systemctl --user list-timers qh-heartbeat-disk.timer
+    systemctl --user start qh-heartbeat-disk; journalctl --user -u qh-heartbeat-disk -n 5
+
+No output from the job means the ping was sent (or deliberately skipped because the disk is full or
+missing). "the ping to Kuma failed" means this machine could not reach Kuma.
+
+The **Backups** entry has its own optional heartbeat: one ping per successful night (interval 26 hours).
+
+## Change the URL
+
+    podman secret rm heartbeat_url
+    ./setup.sh          # asks again
+
+## Remove
+
+    ./setup.sh --uninstall --purge

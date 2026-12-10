@@ -1,0 +1,7 @@
+[Unit]
+Description=QuadletHub: disk heartbeat to Uptime Kuma
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/.config/quadlethub/heartbeat/heartbeat.sh
+TimeoutStartSec=1min
