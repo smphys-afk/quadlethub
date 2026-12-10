@@ -13,8 +13,8 @@
 #
 # QH_ETC, QH_HOME, QH_SYSNET and QH_FAKE_UID exist only for its tests (sudo clears them anyway).
 #
-# Only traffic arriving from other machines is redirected, not this machine's own: on the server
-# itself, keep using the :8443 address (and AdGuard's own port).
+# Works from other machines and from this machine itself (web ports only for its own connections; its
+# own DNS lookups are never redirected, so on the server use AdGuard's own port).
 set -euo pipefail
 
 etc=${QH_ETC:-/etc}
