@@ -1,0 +1,34 @@
+# Homepage: a start page for your apps and bookmarks, set up the way its developers ship it: on first
+# start it writes its own example config, which you then edit (README).
+[Unit]
+Description=Homepage (QuadletHub)
+
+[Container]
+Image=ghcr.io/gethomepage/homepage:v2.9.1@sha256:62d91aa40aaa6ce04facb0d378d683f0b1e1b55c5d529153ecf589d87e5fd35e
+ContainerName=homepage
+Network=homepage.network
+{{^traefik}}
+PublishPort={{port}}:3000
+{{/traefik}}
+# Runs as YOUR user id instead of a container user: the config files it writes in the volume belong to
+# you, so you can edit them without podman unshare. Still rootless, no capabilities, read-only image.
+UserNS=keep-id
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+# services.yaml, bookmarks.yaml, settings.yaml, widgets.yaml, ... and logs/. Homepage creates its
+# example files here on first start, as upstream intends.
+Volume=homepage-config.volume:/app/config:z
+# Homepage refuses requests for any other host name (400): the address you open it at.
+Environment=HOMEPAGE_ALLOWED_HOSTS={{#traefik}}{{public_host}}{{/traefik}}{{^traefik}}{{allowed_hosts}}{{/traefik}}
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

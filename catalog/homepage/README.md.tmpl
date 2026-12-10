@@ -1,0 +1,40 @@
+# Homepage
+
+Homepage answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+On first start it writes its own example configuration, as its developers ship it; you then make it yours.
+{{^traefik}}
+
+It answers only at the address(es) you entered: `{{allowed_hosts}}`. Opened at another address it says
+"Host validation failed". Download it again with the right address and run setup.sh to change it.
+{{/traefik}}
+
+## Your config
+
+The files are in the Podman volume `homepage-config`, owned by you:
+
+    cd ~/.local/share/containers/storage/volumes/homepage-config/_data
+    ls      # services.yaml bookmarks.yaml settings.yaml widgets.yaml ...
+
+Edit them with any editor; Homepage picks up most changes on the next page load. The documentation for
+each file: https://gethomepage.dev/configs/
+
+## Container discovery: not used
+
+Homepage can list containers through the Docker socket. QuadletHub does not give it the Podman socket:
+whoever can use that socket controls every container. Add your apps to `services.yaml` instead.
+
+## Why these settings
+
+- Runs as your own user id (`UserNS=keep-id`), so the config it writes is yours to edit. Rootless,
+  read-only image, no capabilities.
+- Its network has a route out: widgets such as weather fetch data.
+- It only answers to the address you open it at (`HOMEPAGE_ALLOWED_HOSTS`).
+
+## Data and backup
+
+Back up the Podman volume `homepage-config` once you have edited it.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps your config (the volume)
+    ./setup.sh --uninstall --purge  # deletes it

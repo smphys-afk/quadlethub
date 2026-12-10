@@ -1,0 +1,3 @@
+# Your Homepage config (services.yaml and friends). Back this up after you edit it.
+[Volume]
+VolumeName=homepage-config

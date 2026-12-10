@@ -1,0 +1,4 @@
+[Network]
+NetworkName=homepage
+# NOT internal: Homepage's widgets (weather, app status, ...) fetch data, and its example config uses them.
+# With Traefik, Traefik joins this network and is the only way in.

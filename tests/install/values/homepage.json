@@ -1,0 +1,1 @@
+{"tz":"UTC","port":3000,"mem":"256m","subdomain":"home","domain":"test","allowed_hosts":"127.0.0.1:3000"}

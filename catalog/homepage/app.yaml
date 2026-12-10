@@ -1,0 +1,19 @@
+id: homepage
+name: Homepage
+description: A start page for all your apps and bookmarks, configured with simple YAML files.
+category: Productivity
+upstream: https://github.com/gethomepage/homepage
+arch: [amd64, arm64]
+service: homepage
+port: {host: 3000, container: 3000, path: /}
+extra_ports: []
+mem: 256m
+min_ram_mb: 128
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: allowed_hosts, label: "Address you open it at (without Traefik)", type: string, pattern: "^[A-Za-z0-9.:,-]*$", help: "e.g. 192.168.1.10:3000; several with commas. Homepage refuses other addresses. Behind Traefik this is set for you"}
+members: []
+files: []
+hidden: true
