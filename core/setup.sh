@@ -118,8 +118,18 @@ if ! systemctl --user is-active --quiet "$QH_SERVICE.service"; then
 fi
 
 # ---------- what goes where ----------
+# Units may say __HOST__ where this machine's LAN address belongs (e.g. a start-page link): staged
+# copies get the address, so the comparison and install below see the final text.
+host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+units_src="$here/units"
+if grep -q __HOST__ "$here"/units/* 2>/dev/null; then
+  stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
+  cp "$here"/units/* "$stage"/
+  sed -i "s/__HOST__/${host:-localhost}/g" "$stage"/*
+  units_src=$stage
+fi
 pairs=()   # "source|destination"
-for f in "$here"/units/*; do pairs+=("$f|$units_dir/$(basename "$f")"); done
+for f in "$units_src"/*; do pairs+=("$f|$units_dir/$(basename "$f")"); done
 if [ -d "$here/config" ]; then
   for f in "$here"/config/*; do pairs+=("$f|$app_config/$(basename "$f")"); done
 fi
@@ -169,7 +179,7 @@ quadlet=${QH_QUADLET:-$(command -v quadlet 2>/dev/null || true)}
 for c in /usr/libexec/podman/quadlet /usr/lib/podman/quadlet; do [ -n "$quadlet" ] || { [ -x "$c" ] && quadlet=$c; }; done
 if [ -n "$quadlet" ]; then
   pre=$(mktemp -d)
-  cp "$here"/units/* "$pre"/
+  cp "$units_src"/* "$pre"/
   if ! out=$(QUADLET_UNIT_DIRS="$pre" "$quadlet" -user -dryrun 2>&1 >/dev/null); then
     rm -rf "$pre"
     die "Quadlet rejects these units, so nothing was installed:
@@ -294,6 +304,5 @@ until healthy; do
   sleep 1
 done
 
-host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 url=${QH_URL//__HOST__/${host:-localhost}}
 say "$QH_NAME is running.${url:+ Open $url}"

@@ -92,6 +92,13 @@ test_traefik_uninstall_keeps_routes() { new_traefik_case; run >/dev/null; Q="$HO
 test_unhealthy() { new_case; export STUB_HTTP_CODE=000; rc=$(run)
   ok unhealthy '[ "$rc" = 4 ] && grep -q "journalctl --user -u hello.service" "$T/err"'; }
 
+test_host_in_units() { new_case; sed -i 's|^\[Container\]$|[Container]\nLabel=homepage.href=http://__HOST__:8999|' "$PKG/units/hello.container"; rc=$(run)
+  U="$HOME/.config/containers/systemd"
+  ok hostsub '[ "$rc" = 0 ] && grep -q "^Label=homepage.href=http://192.0.2.10:8999$" "$U/hello/hello.container" && ! grep -rq __HOST__ "$U"'
+  ok hostsubpackage 'grep -q __HOST__ "$PKG/units/hello.container"'
+  export STUB_ACTIVE=1; rc=$(run)
+  ok hostsubrerun '[ "$rc" = 0 ] && ! grep -q "differ" "$T/out" "$T/err"'; }
+
 test_kdbx_missing_cli() { new_case; export QH_KEEPASSXC_CLI=/nonexistent/keepassxc-cli; rc=$(run --kdbx "$T/x.kdbx"); unset QH_KEEPASSXC_CLI
   ok kdbxmissing '[ "$rc" = 2 ] && grep -q "keepassxc-cli not found" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
 test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
