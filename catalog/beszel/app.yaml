@@ -17,4 +17,4 @@ fields:
   - {id: admin_email, label: Your email (your login), type: email, required: true, help: "the admin account's login name; nothing is sent to it unless you set up email alerts"}
 members: []
 files: []
-hidden: true
+hidden: false
