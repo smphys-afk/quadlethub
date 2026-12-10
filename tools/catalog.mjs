@@ -8,7 +8,7 @@ export const CATEGORIES = ["Media", "Security", "Productivity", "Network", "Moni
 export const ARCHES = ["amd64", "arm64"];
 const KEYS = ["id", "name", "description", "category", "upstream", "arch", "service", "port", "extra_ports", "mem",
   "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden"];
-const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port"];
+const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "public_url"];
 const IMAGE = /^Image=[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)*:[^\s@]+@sha256:[0-9a-f]{64}$/;
 
 export async function loadCatalog(dir) {

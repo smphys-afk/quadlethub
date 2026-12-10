@@ -205,7 +205,7 @@ def main():
     files["app.yaml"] = draft_yaml(a.app, mem, port, secrets)
 
     for placeholder in sorted(set(re.findall(r"\{\{([a-z_]+)\}\}", "".join(files.values())))):
-        if placeholder not in {"tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port"}:
+        if placeholder not in {"tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "public_url"}:
             checklist.append(f"{{{{{placeholder}}}}}: add a field with this id to app.yaml")
 
     os.makedirs(out)

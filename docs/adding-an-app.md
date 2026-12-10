@@ -43,6 +43,9 @@ tools/new-app gen --id app --compose compose.yml --main app --port 8094:3000 --l
   must choose (for example a media folder: `{id: media_path, label: Media folder, type: path}`).
 - `README.md.tmpl`: the first login, where the data lives, what to back up, and **why** for every
   loosened setting.
+- Template variables every app has: `tz`, `mem`, `port`, `traefik`, `subdomain`, `domain`, `https_port`,
+  and `public_url` (behind Traefik: the exact `https://...` address the browser shows, without `:443`;
+  empty otherwise). Use `public_url` for settings that passkeys or links depend on.
 - `tests/install/values/<id>.json`: the form values CI installs the app with, for example
   `{"tz":"UTC","port":8094,"mem":"512m"}`.
 - Keep `hidden: true` until CI is green.

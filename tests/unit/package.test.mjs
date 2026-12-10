@@ -70,3 +70,11 @@ test("zip round trip keeps files and makes setup.sh executable", async () => {
   assert.equal(await zip.file("hello/units/hello.container").async("string"), f["hello/units/hello.container"]);
   assert.equal(zip.files["hello/setup.sh"].unixPermissions & 0o777, 0o755);
 });
+
+test("public_url: the exact browser origin for apps that must know it (passkeys, links)", () => {
+  const app = { ...hello, templates: { ...hello.templates, "README.md.tmpl": "U={{public_url}}" } };
+  const t = { ...base, traefik: true, subdomain: "hi", domain: "myhome" };
+  assert.equal(buildPackage(app, t, SETUP)["hello/README.md"], "U=https://hi.myhome.duckdns.org:8443");
+  assert.equal(buildPackage(app, { ...t, https_port: "443" }, SETUP)["hello/README.md"], "U=https://hi.myhome.duckdns.org");
+  assert.equal(buildPackage(app, base, SETUP)["hello/README.md"], "U=");
+});

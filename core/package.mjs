@@ -37,6 +37,8 @@ function collect(app, values) {
   if (app.requires_https && !vars.traefik) {
     throw new RenderError(`${app.name} needs HTTPS (browsers require it for its logins), so it must run behind Traefik`);
   }
+  // The exact origin the browser will show (no ":443"), for apps that bind passkeys or links to it.
+  vars.public_url = vars.traefik ? httpsUrl(vars) : "";
   return vars;
 }
 
@@ -44,6 +46,10 @@ const q = (v) => `'${String(v).replace(/'/g, "'\\''")}'`;
 
 function hostname(vars) {
   return `${vars.subdomain}.${vars.domain}.duckdns.org`;
+}
+
+function httpsUrl(vars) {
+  return `https://${hostname(vars)}${Number(vars.https_port) === 443 ? "" : `:${vars.https_port}`}`;
 }
 
 function route(app, vars) {
@@ -69,7 +75,7 @@ function envFile(app, vars) {
   const ask = (app.secrets ?? []).filter((s) => s.ask);
   const sname = (s) => `${app.id}_${s.name}`;
   let url = "";
-  if (vars.traefik && app.port) url = `https://${hostname(vars)}${Number(vars.https_port) === 443 ? "" : `:${vars.https_port}`}`;
+  if (vars.traefik && app.port) url = httpsUrl(vars);
   else if (app.port) url = `http://__HOST__:${vars.port}`;
   const lines = {
     QH_APP: app.id,
