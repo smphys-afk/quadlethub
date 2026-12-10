@@ -1,0 +1,24 @@
+# Private-word leak scan on GitHub, as a second line behind the local pre-push hook.
+# Needs the repository secret QH_DENYLIST (one word per line); skips itself while that is unset.
+# Runs only on pushes to main, never on pull requests, so forks can never see or probe the list.
+name: denylist
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      QH_DENYLIST: ${{ secrets.QH_DENYLIST }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.QH_DENYLIST != ''
+        with:
+          fetch-depth: 0
+      - name: Scan files and history
+        if: env.QH_DENYLIST != ''
+        run: tools/scan-denylist.sh

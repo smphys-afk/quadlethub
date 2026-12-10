@@ -1,0 +1,5 @@
+# Literal strings tools/scan-generic.sh ignores (one per line). Keep this short and explain each.
+# unit test of subdomain normalisation (dash + upper case)
+My-Home.duckdns.org
+# the scanner tests hold fake leaks on purpose (the private word scan still covers this file)
+file: tests/setup/test_scans.sh
