@@ -1,0 +1,34 @@
+# Uptime Kuma
+
+Uptime Kuma answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+
+## First login (do it at once)
+
+1. Database: choose **SQLite** (nothing else to run; fine for a home).
+2. Create the admin account. Whoever does this first owns Kuma, so do it right after installing.
+
+## Watching apps on this same machine
+
+A container cannot always reach its own machine's LAN address. Use the name `host.containers.internal`
+instead: for an app on its own port, add an HTTP monitor for `http://host.containers.internal:<port>`
+(tested). Apps behind Traefik: untested by QuadletHub so far.
+
+## Alerts on your phone
+
+Settings → Notifications → Setup Notification. ntfy (also in QuadletHub), Telegram, email, Gotify and
+many more are built in. Use the "Test" button before you rely on it.
+
+## Why these settings
+
+- Strict baseline, nothing loosened: the image's rootless build runs as user 65534, read-only
+  filesystem, no capabilities.
+- Its network has a route out: checks and alerts need it.
+
+## Data and backup
+
+Back up the Podman volume `uptime-kuma-data` (monitors, history, notification settings, the account).
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps your monitors (the volume)
+    ./setup.sh --uninstall --purge  # deletes them

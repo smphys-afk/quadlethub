@@ -1,0 +1,3 @@
+# Kuma's database: monitors, history, notification settings, the admin account. Back this up.
+[Volume]
+VolumeName=uptime-kuma-data

@@ -1,0 +1,4 @@
+[Network]
+NetworkName=uptime-kuma
+# NOT internal: Kuma's checks and alerts go out to the internet and your network.
+# With Traefik, Traefik joins this network and is the only way to the web page.

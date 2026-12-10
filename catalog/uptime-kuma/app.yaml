@@ -1,0 +1,18 @@
+id: uptime-kuma
+name: Uptime Kuma
+description: Watches your apps and websites and alerts you on your phone when one goes down.
+category: Monitoring
+upstream: https://github.com/louislam/uptime-kuma
+arch: [amd64, arm64]
+service: uptime-kuma
+port: {host: 3001, container: 3001, path: /}
+extra_ports: []
+mem: 512m
+min_ram_mb: 256
+requires_https: false
+health: http
+secrets: []
+fields: []
+members: []
+files: []
+hidden: true
