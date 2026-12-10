@@ -98,3 +98,15 @@ test("rejects: bare PublishPort for a port not in extra_ports", async () => {
   await rm(dir, { recursive: true });
   assert.ok(errors.some((e) => /PublishPort outside/.test(e)), JSON.stringify(errors));
 });
+
+test("member ports count for clashes, and <member>_url is a known variable", async () => {
+  const { dir, apps } = await mutated(async (d) => {
+    await edit("app.yaml", "members: []", "members:\n  - {id: alpha, name: Alpha, port: {host: 7001, container: 7000}}")(d);
+    await edit("README.md.tmpl", /$/, "\n{{alpha_url}}\n")(d);
+  });
+  const other = { ...apps[0], id: "other", port: { host: 7001, container: 80 }, members: [], templates: {} };
+  const errs = validateApp(apps[0], [apps[0], other]);
+  await rm(dir, { recursive: true });
+  assert.ok(errs.some((e) => /port 7001 used by other/.test(e)), JSON.stringify(errs));
+  assert.ok(!errs.some((e) => /alpha_url/.test(e)), JSON.stringify(errs));
+});

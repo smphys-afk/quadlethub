@@ -40,6 +40,10 @@ function collect(app, values) {
   // The exact origin the browser will show (no ":443"), for apps that bind passkeys or links to it.
   vars.public_url = vars.traefik ? httpsUrl(vars) : "";
   vars.public_host = vars.public_url.replace(/^https:\/\//, "");
+  // Pod members with a web page of their own: behind Traefik each answers at <member>.<domain>.duckdns.org.
+  for (const m of app.members ?? []) {
+    if (m.port) vars[`${m.id}_url`] = vars.traefik ? httpsUrl({ ...vars, subdomain: m.id }) : "";
+  }
   return vars;
 }
 
@@ -55,20 +59,26 @@ function httpsUrl(vars) {
 
 function route(app, vars) {
   const tls = vars.acme ? "\n        certResolver: duckdns" : " {}";
+  // The app itself, then each checked pod member with a web page of its own (same pod, its own port).
+  const entries = [{ name: app.id, host: hostname(vars), port: app.port.container },
+    ...(app.members ?? []).filter((m) => m.port && vars[m.id])
+      .map((m) => ({ name: `${app.id}-${m.id}`, host: hostname({ ...vars, subdomain: m.id }), port: m.port.container }))];
+  const routers = entries.map((e) => `    ${e.name}:
+      rule: Host(\`${e.host}\`)
+      entryPoints: [websecure]
+      service: ${e.name}
+      tls:${tls}
+`).join("");
+  const services = entries.map((e) => `    ${e.name}:
+      loadBalancer:
+        servers:
+          - url: http://${app.service}:${e.port}
+`).join("");
   return `# Traefik route for ${app.name}, written by QuadletHub.
 http:
   routers:
-    ${app.id}:
-      rule: Host(\`${hostname(vars)}\`)
-      entryPoints: [websecure]
-      service: ${app.id}
-      tls:${tls}
-  services:
-    ${app.id}:
-      loadBalancer:
-        servers:
-          - url: http://${app.service}:${app.port.container}
-`;
+${routers}  services:
+${services}`;
 }
 
 function envFile(app, vars) {
@@ -84,6 +94,8 @@ function envFile(app, vars) {
     QH_SERVICE: app.service,
     QH_PORT: vars.traefik ? "" : vars.port,
     QH_EXTRA_PORTS: [...(app.extra_ports ?? []).map((p) => `${p.host}/${p.proto ?? "tcp"}`),
+      // Checked pod members publish their own web ports when Traefik is off.
+      ...(vars.traefik ? [] : (app.members ?? []).filter((m) => m.port && vars[m.id]).map((m) => `${m.port.host}/tcp`)),
       // The Traefik entry's own ports are form values, so setup.sh checks the ones chosen.
       ...(app.id === "traefik" ? [`${vars.http_port}/tcp`, `${vars.https_port}/tcp`] : [])].join(" "),
     QH_HEALTH: app.health,

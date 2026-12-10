@@ -104,3 +104,35 @@ test("an asked secret of an app id with a dash gets a valid shell variable name"
   for (const line of text.split("\n").filter((l) => l && !l.startsWith("#")))
     assert.match(line, /^[A-Za-z_][A-Za-z0-9_]*=/, `not a shell assignment: ${line}`);
 });
+
+// Pod apps (arr): members with a web port of their own.
+const pod = { ...hello, id: "stack", service: "stack",
+  members: [{ id: "alpha", name: "Alpha", port: { host: 7001, container: 7000, path: "/" } },
+            { id: "beta", name: "Beta", port: { host: 7002, container: 7002 } },
+            { id: "gamma", name: "Gamma" }] };
+const tvals = { ...base, traefik: true, subdomain: "main", domain: "myhome", https_port: "8443" };
+
+test("members with a port get their own Traefik route; unchecked members none", () => {
+  const f = buildPackage(pod, { ...tvals, beta: false }, SETUP);
+  const yml = f["stack/traefik/dynamic/stack.yml"];
+  assert.match(yml, /Host\(`main\.myhome\.duckdns\.org`\)/);
+  assert.match(yml, /Host\(`alpha\.myhome\.duckdns\.org`\)/);
+  assert.match(yml, /url: http:\/\/stack:7000$/m);
+  assert.doesNotMatch(yml, /beta/);
+  assert.doesNotMatch(yml, /gamma/);
+});
+
+test("plain mode checks the ports of checked members only", () => {
+  const f = buildPackage(pod, { ...base, alpha: true, beta: false }, SETUP);
+  const extra = f["stack/quadlethub.env"].match(/^QH_EXTRA_PORTS=(.*)$/m)[1];
+  assert.match(extra, /7001\/tcp/);
+  assert.doesNotMatch(extra, /7002/);
+  const t = buildPackage(pod, tvals, SETUP)["stack/quadlethub.env"].match(/^QH_EXTRA_PORTS=(.*)$/m)[1];
+  assert.doesNotMatch(t, /700/);
+});
+
+test("member url variables for READMEs", () => {
+  const app = { ...pod, templates: { ...pod.templates, "README.md.tmpl": "A={{alpha_url}}|B={{beta_url}}" } };
+  assert.equal(buildPackage(app, tvals, SETUP)["stack/README.md"], "A=https://alpha.myhome.duckdns.org:8443|B=https://beta.myhome.duckdns.org:8443");
+  assert.equal(buildPackage(app, base, SETUP)["stack/README.md"], "A=|B=");
+});

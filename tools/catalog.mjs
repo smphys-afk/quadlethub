@@ -30,6 +30,7 @@ function hostPorts(app) {
   const ports = [];
   if (app.port && app.port.host) ports.push(app.port.host);
   for (const p of app.extra_ports ?? []) ports.push(p.host);
+  for (const m of app.members ?? []) if (m.port && m.port.host) ports.push(m.port.host);
   return ports;
 }
 
@@ -88,7 +89,8 @@ export function validateApp(app, all) {
     if (!s.generate === !s.ask) errors.push(`secret '${s.name}' needs exactly one of generate or ask`);
   }
 
-  const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id)]);
+  const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id),
+    ...(app.members ?? []).filter((m) => m.port).map((m) => `${m.id}_url`)]);
   for (const [file, text] of Object.entries(app.templates ?? {})) {
     for (const v of templateVariables(text)) if (!allowed.has(v)) errors.push(`${file}: unknown variable '${v}'`);
     if (!file.endsWith(".container")) continue;
