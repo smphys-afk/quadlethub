@@ -1,0 +1,28 @@
+# Radarr: finds films through Prowlarr, sends them to qBittorrent or SABnzbd, then files a renamed hardlink into /data/media/movies.
+[Unit]
+Description=Radarr (QuadletHub arr pod)
+
+[Container]
+Image=lscr.io/linuxserver/radarr:7.0.3.10918-ls328@sha256:044788f5508b7f67a3e0368cdd142c77c4d4cd5aec2efaba53e1a68b6b6231e7
+ContainerName=radarr
+Pod=arr.pod
+# LinuxServer's documented read-only + non-root mode: s6 needs /run and /tmp owned by the user.
+ReadOnly=true
+Mount=type=tmpfs,destination=/run,U=true,tmpfs-mode=0755
+Mount=type=tmpfs,destination=/tmp,U=true
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=512m --pids-limit=300
+Environment=TZ={{tz}}
+Volume=arr-radarr-config.volume:/config:U
+# Downloads AND library, one mount at /data in every app: an import is then a hardlink (instant, no
+# second copy); across two mounts it would be a full copy. "z": SELinux (Fedora, RHEL) allows access.
+Volume={{data_path}}:/data:z
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

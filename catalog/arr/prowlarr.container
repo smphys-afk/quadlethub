@@ -1,0 +1,25 @@
+# Prowlarr: your indexers (torrent sites, Usenet indexers) in one place; it hands them to Radarr, Sonarr and Lidarr.
+[Unit]
+Description=Prowlarr (QuadletHub arr pod)
+
+[Container]
+Image=lscr.io/linuxserver/prowlarr:3.0.2.5780-ls169@sha256:45117ba8439e2337a92ffe38a451a4dafc0be771754d05d88cdf102419d09646
+ContainerName=prowlarr
+Pod=arr.pod
+# LinuxServer's documented read-only + non-root mode: s6 needs /run and /tmp owned by the user.
+ReadOnly=true
+Mount=type=tmpfs,destination=/run,U=true,tmpfs-mode=0755
+Mount=type=tmpfs,destination=/tmp,U=true
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=300
+Environment=TZ={{tz}}
+Volume=arr-prowlarr-config.volume:/config:U
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

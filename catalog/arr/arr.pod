@@ -1,0 +1,37 @@
+# The arr pod: its apps share one network namespace and reach each other on localhost (in each app's
+# settings: host "localhost", the other app's port). No database in the pod.
+[Unit]
+Description=arr pod (QuadletHub)
+
+[Pod]
+PodName=arr
+Network=arr.network
+# Every app runs as YOUR user id, so the files in your data folder belong to you. Still rootless.
+PodmanArgs=--userns=keep-id
+{{^traefik}}
+PublishPort={{port}}:9696
+{{#radarr}}
+PublishPort=7878:7878
+{{/radarr}}
+{{#sonarr}}
+PublishPort=8989:8989
+{{/sonarr}}
+{{#lidarr}}
+PublishPort=8686:8686
+{{/lidarr}}
+{{#bazarr}}
+PublishPort=6767:6767
+{{/bazarr}}
+{{#seerr}}
+PublishPort=5055:5055
+{{/seerr}}
+{{#qbittorrent}}
+PublishPort=8085:8085
+{{/qbittorrent}}
+{{#sabnzbd}}
+PublishPort=8130:8130
+{{/sabnzbd}}
+{{/traefik}}
+
+[Install]
+WantedBy=default.target

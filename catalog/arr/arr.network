@@ -1,0 +1,4 @@
+[Network]
+NetworkName=arr
+# Not internal: indexers, metadata (TMDB, MusicBrainz), torrent peers and Usenet need the internet,
+# outgoing only.{{#traefik}} Traefik joins this network and is the only way in.{{/traefik}}

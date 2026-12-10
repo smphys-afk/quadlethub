@@ -1,0 +1,31 @@
+# SABnzbd: the Usenet download client. Repairs and unpacks, then leaves the result in /data/downloads/usenet/<category>. Restart it with systemctl, never from its web page (README).
+[Unit]
+Description=SABnzbd (QuadletHub arr pod)
+
+[Container]
+Image=lscr.io/linuxserver/sabnzbd:5.1.3-ls283@sha256:cc7abeeafa20dfba0637d30c60bc70b79656e427c60681cb411fd7b211a39435
+ContainerName=sabnzbd
+Pod=arr.pod
+# LinuxServer's documented read-only + non-root mode: s6 needs /run and /tmp owned by the user.
+ReadOnly=true
+Mount=type=tmpfs,destination=/run,U=true,tmpfs-mode=0755
+Mount=type=tmpfs,destination=/tmp,U=true
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=1g --pids-limit=300
+Environment=TZ={{tz}}
+Volume=arr-sabnzbd-config.volume:/config:U
+# Downloads AND library, one mount at /data in every app: an import is then a hardlink (instant, no
+# second copy); across two mounts it would be a full copy. "z": SELinux (Fedora, RHEL) allows access.
+Volume={{data_path}}:/data:z
+# Port 8130, folders and categories come from sabnzbd.ini, which setup.sh's first-run step writes before the
+# first start (SABnzbd reads its port ONLY from there; its default 8080 is free in the pod, but the address
+# list behind Traefik is not).
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

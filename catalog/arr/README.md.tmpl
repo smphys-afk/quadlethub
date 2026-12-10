@@ -1,0 +1,84 @@
+# Media automation (arr stack)
+
+One pod of apps that work together. Each has its own page{{#traefik}} behind Traefik{{/traefik}}:
+
+| App | Address | Port in the pod |
+|---|---|---|
+| Prowlarr (indexers) | {{#traefik}}{{public_url}}{{/traefik}}{{^traefik}}http://<this machine>:{{port}}{{/traefik}} | 9696 |
+{{#seerr}}| Seerr (requests) | {{#traefik}}{{seerr_url}}{{/traefik}}{{^traefik}}http://<this machine>:5055{{/traefik}} | 5055 |
+{{/seerr}}{{#radarr}}| Radarr (films) | {{#traefik}}{{radarr_url}}{{/traefik}}{{^traefik}}http://<this machine>:7878{{/traefik}} | 7878 |
+{{/radarr}}{{#sonarr}}| Sonarr (shows) | {{#traefik}}{{sonarr_url}}{{/traefik}}{{^traefik}}http://<this machine>:8989{{/traefik}} | 8989 |
+{{/sonarr}}{{#lidarr}}| Lidarr (music) | {{#traefik}}{{lidarr_url}}{{/traefik}}{{^traefik}}http://<this machine>:8686{{/traefik}} | 8686 |
+{{/lidarr}}{{#bazarr}}| Bazarr (subtitles) | {{#traefik}}{{bazarr_url}}{{/traefik}}{{^traefik}}http://<this machine>:6767{{/traefik}} | 6767 |
+{{/bazarr}}{{#qbittorrent}}| qBittorrent | {{#traefik}}{{qbittorrent_url}}{{/traefik}}{{^traefik}}http://<this machine>:8085{{/traefik}} | 8085 |
+{{/qbittorrent}}{{#sabnzbd}}| SABnzbd (Usenet) | {{#traefik}}{{sabnzbd_url}}{{/traefik}}{{^traefik}}http://<this machine>:8130{{/traefik}} | 8130 |
+{{/sabnzbd}}
+
+The apps reach each other on **localhost**: in every app's settings, the host of another app is
+`localhost` and its port is the one in the table.
+
+## 1. Folders (once, before setting anything up)
+
+Everything lives in ONE folder, `{{data_path}}`, seen as `/data` inside every app:
+
+    mkdir -p "{{data_path}}"/media/{movies,tv,music} "{{data_path}}"/downloads/{torrents,usenet}
+
+One folder, so that an import is a **hardlink**: the film appears in your library at once and takes no
+second copy of disk space, while the torrent keeps seeding from `downloads/`. Point Jellyfin (or
+Navidrome for music) at `{{data_path}}/media`.
+
+## 2. First logins (do these first)
+
+- Radarr, Sonarr, Lidarr, Prowlarr: the first visit asks you to create a login.
+{{#qbittorrent}}- qBittorrent: user `admin`, a one-time password in its log: `podman logs qbittorrent 2>&1 | grep password`.
+  Set your own at once (Tools → Options → Web UI).
+{{/qbittorrent}}{{#sabnzbd}}- **SABnzbd has no login until you set one**: Config → General → Security, username and password.
+{{/sabnzbd}}{{#bazarr}}- **Bazarr has no login until you set one**: Settings → General → Security, Forms.
+{{/bazarr}}{{#seerr}}- Seerr: its setup page signs you in with your Jellyfin account (Jellyfin address on this machine:
+  `http://host.containers.internal:8096`; a container cannot use this machine's own LAN address).
+{{/seerr}}
+## 3. Connect them
+
+{{#qbittorrent}}- **qBittorrent** → Options → Downloads: default save path `/data/downloads/torrents`; Automatic Torrent
+  Management on. Categories are created by the apps (radarr, sonarr, lidarr).
+{{/qbittorrent}}{{#sabnzbd}}- **SABnzbd**: the wizard asks for your Usenet provider (host, port 563, SSL, login). Folders and the
+  categories radarr / sonarr / lidarr are already set (`/data/downloads/usenet`).
+{{/sabnzbd}}- **Prowlarr** → Indexers: add yours, Test. → Settings → Apps: add Radarr / Sonarr / Lidarr, server
+  `http://localhost:<port>`, each app's API key (its Settings → General); Prowlarr then hands every indexer to them.
+- **Radarr / Sonarr / Lidarr** → Settings → Media Management → root folder `/data/media/movies` (`tv`,
+  `music`). → Download Clients:{{#qbittorrent}} qBittorrent, host `localhost`, port 8085, your login, category
+  `radarr` / `sonarr` / `lidarr`;{{/qbittorrent}}{{#sabnzbd}} SABnzbd, host `localhost`, port 8130, its API key (Config → General),
+  the same categories;{{/sabnzbd}} no SSL.
+{{#bazarr}}- **Bazarr** → Settings → Radarr / Sonarr: host `localhost`, port 7878 / 8989, API key; Languages and Providers.
+{{/bazarr}}{{#seerr}}- **Seerr** → Settings → Services: Radarr and Sonarr, host `localhost`, their API keys.
+{{/seerr}}
+Check: request a public-domain film (e.g. *Nosferatu*, 1922). It lands in `{{data_path}}/media/movies/`;
+`stat -c %h` on the file shows 2 (a hardlink).
+
+## Good to know
+
+- qBittorrent stays on 5.2.x: 5.3 renamed its login cookie and Radarr 7.0 then cannot log in.
+{{#sabnzbd}}- **Restart SABnzbd with `systemctl --user restart sabnzbd`, never from its web page**: its Restart button
+  (also the wizard's last step) makes it respawn itself, which cannot work in a read-only container; the page
+  then stays down until the systemctl restart.
+{{/sabnzbd}}- No port for incoming torrent peers is published: downloads use outgoing connections only (slower,
+  nothing to open on your router).
+
+## Why these settings
+
+- Every app runs as **your own user id** (`--userns=keep-id` on the pod), so the files in your data folder
+  belong to you. Still rootless; LinuxServer's documented read-only, non-root mode; no capabilities.
+- The data folder is mounted with `z`, which lets SELinux (Fedora, RHEL) allow the access: it labels the
+  folder for containers once. Use a folder just for this, **never your whole home folder**.
+- The pod's network reaches the internet (indexers, metadata, downloads), outgoing only.
+{{#sabnzbd}}- SABnzbd's first settings (port, folders, categories{{#traefik}}, its address{{/traefik}}) are written by setup.sh before its
+  first start: it reads its port only from that file{{#traefik}}, and refuses host names not listed there{{/traefik}}.
+{{/sabnzbd}}
+## Data and backup
+
+Each app's settings are in a Podman volume `arr-<app>-config`. Your files are in `{{data_path}}`.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps the settings volumes; your data folder is never touched
+    ./setup.sh --uninstall --purge  # also deletes the settings; your data folder is still never touched

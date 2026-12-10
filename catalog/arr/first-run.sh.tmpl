@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# SABnzbd's first settings, written before its first start: it reads its port ONLY from sabnzbd.ini, and
+# behind Traefik it refuses any host name not in host_whitelist. Also its folders under /data and the
+# categories Radarr, Sonarr and Lidarr use. Written once: if sabnzbd.ini exists, nothing is changed.
+set -euo pipefail
+image=$(sed -n 's/^Image=//p' "$QH_UNITS/sabnzbd.container")
+[ -n "$image" ] || { echo "first-run: no Image= in sabnzbd.container" >&2; exit 1; }
+run=(podman run --rm -i --userns keep-id --network none --read-only --cap-drop ALL --security-opt no-new-privileges
+  -v arr-sabnzbd-config:/config:U --entrypoint sh "$image")
+"${run[@]}" -c 'test -f /config/sabnzbd.ini' && exit 0
+echo "==> SABnzbd: writing its first settings (once)"
+"${run[@]}" -c 'cat > /config/sabnzbd.ini' <<'INI'
+__version__ = 19
+__encoding__ = utf-8
+[misc]
+port = 8130
+host_whitelist = {{#traefik}}sabnzbd.{{domain}}.duckdns.org, {{/traefik}}localhost,
+complete_dir = /data/downloads/usenet
+download_dir = /data/downloads/usenet/.incomplete
+[categories]
+[[*]]
+name = *
+dir =
+[[radarr]]
+name = radarr
+dir = radarr
+[[sonarr]]
+name = sonarr
+dir = sonarr
+[[lidarr]]
+name = lidarr
+dir = lidarr
+INI

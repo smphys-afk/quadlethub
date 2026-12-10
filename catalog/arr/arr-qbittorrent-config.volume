@@ -1,0 +1,3 @@
+# qBittorrent's settings and database. Back this up.
+[Volume]
+VolumeName=arr-qbittorrent-config

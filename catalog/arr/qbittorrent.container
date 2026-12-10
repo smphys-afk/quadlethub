@@ -1,0 +1,31 @@
+# qBittorrent: the torrent download client. Saves into /data/downloads/torrents/<category>; no listening port is published (outgoing peers only: slower, but nothing to open on your router).
+[Unit]
+Description=qBittorrent (QuadletHub arr pod)
+
+[Container]
+Image=lscr.io/linuxserver/qbittorrent:5.2.4_v2.0.15-ls481@sha256:1ea873647c43d566f251a7122aee330b184509c57ee3257ed19f62dac0f8f24b
+ContainerName=qbittorrent
+Pod=arr.pod
+# LinuxServer's documented read-only + non-root mode: s6 needs /run and /tmp owned by the user.
+ReadOnly=true
+Mount=type=tmpfs,destination=/run,U=true,tmpfs-mode=0755
+Mount=type=tmpfs,destination=/tmp,U=true
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=768m --pids-limit=300
+Environment=TZ={{tz}}
+Volume=arr-qbittorrent-config.volume:/config:U
+# Downloads AND library, one mount at /data in every app: an import is then a hardlink (instant, no
+# second copy); across two mounts it would be a full copy. "z": SELinux (Fedora, RHEL) allows access.
+Volume={{data_path}}:/data:z
+# 5.2.x on purpose: 5.3 renamed its login cookie and Radarr 7.0 then cannot log in (401). Move up only
+# together with Radarr/Sonarr/Lidarr versions that support it.
+Environment=WEBUI_PORT=8085
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

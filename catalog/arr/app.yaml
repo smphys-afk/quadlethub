@@ -1,0 +1,41 @@
+id: arr
+name: Media automation (arr stack)
+description: "Request films, shows and music (Seerr); Radarr, Sonarr and Lidarr find them through Prowlarr, download with qBittorrent or SABnzbd, and file them into your library; Bazarr adds subtitles."
+category: Downloads
+upstream: https://wiki.servarr.com
+arch: [amd64, arm64]
+service: arr
+port: {host: 9696, container: 9696, path: /ping}
+extra_ports: []
+mem: 512m
+min_ram_mb: 3072
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: data_path, label: Data folder, type: path, required: true, help: "ONE folder for downloads AND library, e.g. /home/you/data (media/ and downloads/ go inside; README); one folder so imports are instant hardlinks, not copies; it must exist"}
+members:
+  - {id: radarr, name: Radarr (films), default: true, port: {host: 7878, container: 7878, path: /ping}}
+  - {id: sonarr, name: Sonarr (shows), default: true, port: {host: 8989, container: 8989, path: /ping}}
+  - {id: lidarr, name: Lidarr (music), default: true, port: {host: 8686, container: 8686, path: /ping}}
+  - {id: bazarr, name: Bazarr (subtitles), default: true, port: {host: 6767, container: 6767, path: /}}
+  - {id: seerr, name: Seerr (request page), default: true, port: {host: 5055, container: 5055, path: /api/v1/status}}
+  - {id: qbittorrent, name: qBittorrent (torrents), default: true, port: {host: 8085, container: 8085, path: /}}
+  - {id: sabnzbd, name: SABnzbd (Usenet), default: true, port: {host: 8130, container: 8130, path: /}}
+files:
+  - {path: radarr.container, when: radarr}
+  - {path: arr-radarr-config.volume, when: radarr}
+  - {path: sonarr.container, when: sonarr}
+  - {path: arr-sonarr-config.volume, when: sonarr}
+  - {path: lidarr.container, when: lidarr}
+  - {path: arr-lidarr-config.volume, when: lidarr}
+  - {path: bazarr.container, when: bazarr}
+  - {path: arr-bazarr-config.volume, when: bazarr}
+  - {path: seerr.container, when: seerr}
+  - {path: arr-seerr-config.volume, when: seerr}
+  - {path: qbittorrent.container, when: qbittorrent}
+  - {path: arr-qbittorrent-config.volume, when: qbittorrent}
+  - {path: sabnzbd.container, when: sabnzbd}
+  - {path: arr-sabnzbd-config.volume, when: sabnzbd}
+  - {path: first-run.sh.tmpl, when: sabnzbd}
+hidden: true

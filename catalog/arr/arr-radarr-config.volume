@@ -1,0 +1,3 @@
+# Radarr's settings and database. Back this up.
+[Volume]
+VolumeName=arr-radarr-config
