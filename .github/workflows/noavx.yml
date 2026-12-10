@@ -72,7 +72,17 @@ jobs:
           for _ in $(seq 20); do [ -w /dev/kvm ] && break; sleep 0.5; done
           [ -w /dev/kvm ] || { ls -l /dev/kvm || true; echo "::error::no usable /dev/kvm on this runner"; exit 1; }
       - name: QEMU
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+        run: |
+          sudo apt-get update -q
+          # Seen once: a runner came up with only Microsoft's apt source and no Ubuntu archive, so the
+          # packages "could not be located". Add Ubuntu's own archive and fetch the lists again.
+          if ! apt-cache show qemu-system-x86 >/dev/null 2>&1; then
+            . /etc/os-release
+            echo "::warning::no Ubuntu archive in this runner's apt sources; adding it"
+            echo "deb http://archive.ubuntu.com/ubuntu $VERSION_CODENAME main universe" | sudo tee /etc/apt/sources.list.d/qh-ubuntu.list
+            sudo apt-get update -q
+          fi
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils genisoimage
       - name: Install in the no-AVX VM
         env:
           APP: ${{ matrix.app }}
