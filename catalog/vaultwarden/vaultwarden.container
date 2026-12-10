@@ -1,0 +1,45 @@
+# Vaultwarden: a password manager for the family (Bitwarden-compatible). The Bitwarden apps and browser
+# extensions connect to it. Every vault is encrypted on the device with its master password; the server
+# only stores ciphertext. Browsers allow the web vault only over HTTPS, so it always runs behind Traefik.
+[Unit]
+Description=Vaultwarden (QuadletHub)
+
+[Container]
+Image=docker.io/vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+ContainerName=vaultwarden
+Network=vaultwarden.network
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+# SQLite database, attachments, the server's RSA key. :U chowns it to the container user.
+Volume=vaultwarden-data.volume:/data:U
+# The image listens on 80; a high port needs no NET_BIND_SERVICE as a non-root user.
+Environment=ROCKET_PORT=8080
+# The address the browser shows; links and passkeys (2FA) are bound to it.
+Environment=DOMAIN={{public_url}}
+# Nobody can create an account or invite one. Making your first accounts: README, "First accounts".
+Environment=SIGNUPS_ALLOWED=false
+Environment=INVITATIONS_ALLOWED=false
+# No ADMIN_TOKEN: the /admin page stays disabled, so there is no admin password to attack.
+# Password hints leak information about the master password; off.
+Environment=SHOW_PASSWORD_HINT=false
+Environment=PASSWORD_HINTS_ALLOWED=false
+# Never fetch website icons (would need internet and tells the internet which sites are in the vault).
+Environment=ICON_SERVICE=internal
+Environment=DISABLE_ICON_DOWNLOAD=true
+HealthCmd=/healthcheck.sh
+HealthInterval=30s
+HealthStartPeriod=30s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

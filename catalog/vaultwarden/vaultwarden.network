@@ -1,0 +1,5 @@
+[Network]
+NetworkName=vaultwarden
+# No route out: Vaultwarden runs without internet (no email, icon downloads off).
+# Traefik joins this network; Traefik is the only way in.
+Internal=true

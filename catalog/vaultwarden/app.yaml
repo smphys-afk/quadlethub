@@ -1,0 +1,19 @@
+id: vaultwarden
+name: Vaultwarden
+description: Your own Bitwarden-compatible password manager; the official Bitwarden apps and extensions connect to it.
+category: Security
+upstream: https://github.com/dani-garcia/vaultwarden
+arch: [amd64, arm64]
+service: vaultwarden
+port: {host: 8100, container: 8080, path: /alive}
+extra_ports: []
+mem: 256m
+min_ram_mb: 128
+# The web vault and passkeys work only over HTTPS.
+requires_https: true
+health: http
+secrets: []
+fields: []
+members: []
+files: []
+hidden: true

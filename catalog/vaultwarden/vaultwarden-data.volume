@@ -1,0 +1,3 @@
+# The vaults (encrypted), attachments and the server key. Back this up.
+[Volume]
+VolumeName=vaultwarden-data

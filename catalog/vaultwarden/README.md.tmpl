@@ -1,0 +1,43 @@
+# Vaultwarden
+
+Your password manager answers at **{{public_url}}**. The Bitwarden apps (phone, desktop, browser
+extension): choose "Self-hosted" and enter that address as the server URL.
+
+## First accounts
+
+Sign-up is off, so nobody can create an account on your server. To make the first accounts, open a short
+window and close it again:
+
+    mkdir -p ~/.config/containers/systemd/vaultwarden.container.d
+    printf '[Container]\nEnvironment=SIGNUPS_ALLOWED=true\n' > ~/.config/containers/systemd/vaultwarden.container.d/signup.conf
+    systemctl --user daemon-reload && systemctl --user restart vaultwarden
+
+Open {{public_url}}, "Create account" for everyone who needs one. Choose long master passwords and write
+them down somewhere safe: **nobody can recover a lost master password**, not even you as the server owner.
+Then close the window:
+
+    rm ~/.config/containers/systemd/vaultwarden.container.d/signup.conf
+    systemctl --user daemon-reload && systemctl --user restart vaultwarden
+
+Check that "Create account" now fails. Then, per account: Settings → Security → Two-step login
+(an authenticator app or a passkey).
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only filesystem, no capabilities. It listens on
+  8080 instead of 80 so a non-root user needs no capability.
+- Its network has no route to the internet: no email, no website icon downloads (they would tell the
+  icon sites which logins are in your vault). Traefik is the only way in.
+- No admin page (`/admin`): there is no admin password to attack. Password hints off: they leak hints
+  about master passwords.
+
+## Data and backup
+
+Everything lives in the Podman volume `vaultwarden-data` (SQLite database, attachments, server key).
+Back it up while the app is stopped, or use `sqlite3 db.sqlite3 ".backup ..."`. The vaults inside are
+encrypted with each user's master password.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps your vaults (the volume)
+    ./setup.sh --uninstall --purge  # also deletes the volume: every vault is gone
