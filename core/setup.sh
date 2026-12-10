@@ -38,6 +38,34 @@ route="$qh/traefik/dynamic/$QH_APP.yml"
 app_config="$qh/$QH_APP"
 manifest="$qh/apps/$QH_APP.env"
 interactive() { [ -z "${QH_NONINTERACTIVE:-}" ] && [ -t 0 ]; }
+host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+
+# ---------- Homepage's QuadletHub group (catalog/homepage) ----------
+# When Homepage is installed with its app list on, every installed app with a web page gets a link and a
+# live status dot. Homepage joins each app's network the way Traefik does (a drop-in) and checks the app
+# there directly: a container cannot reach this machine's own LAN address, and no Podman socket is used.
+hp_unit="$config/containers/systemd/homepage/homepage.container"
+hp_dropins="$config/containers/systemd/homepage.container.d"
+hp_list="$config/quadlethub/homepage/apps.yaml"
+hp_wants_list() { grep -q HOMEPAGE_FILE_QUADLETHUB_APPS "$hp_unit" 2>/dev/null; }
+hp_sync() {   # rebuild the drop-ins and the list from the installed apps' manifests
+  hp_wants_list || return 0
+  local m items
+  mkdir -p "$hp_dropins" "$(dirname "$hp_list")"
+  rm -f "$hp_dropins"/*.conf
+  items=$(for m in "$config"/quadlethub/apps/*.env; do
+    [ -f "$m" ] || continue
+    # shellcheck disable=SC1090  # an installed app's manifest, written by setup.sh
+    ( . "$m"
+      [ -n "${QH_MONITOR:-}" ] && [ "$QH_APP" != homepage ] || exit 0
+      printf '[Container]\nNetwork=%s.network\n' "$QH_APP" > "$hp_dropins/$QH_APP.conf"
+      y() { printf '"%s"' "$(printf %s "$1" | sed 's/[\\"]/\\&/g')"; }
+      printf '    - %s:\n        href: %s\n        description: %s\n        siteMonitor: %s\n' \
+        "$(y "$QH_NAME")" "$(y "${QH_URL//__HOST__/${host:-localhost}}")" "$(y "${QH_DESCRIPTION:-}")" "$(y "$QH_MONITOR")" )
+  done)
+  # Written in place (same file), because Homepage has this very file mounted.
+  if [ -n "$items" ]; then printf -- '- QuadletHub:\n%s\n' "$items" > "$hp_list"; else : > "$hp_list"; fi
+}
 
 # ---------- checks (nothing is changed before these pass) ----------
 [ "${QH_FAKE_UID:-$(id -u)}" != 0 ] || die "run this as your normal user, not root or sudo: QuadletHub installs rootless Podman units"
@@ -78,8 +106,13 @@ if [ "$uninstall" = 1 ]; then
     rm -rf "$units_dir" "$app_config"
   fi
   rm -f "$dropin" "$route" "$manifest"
+  had_hp=0; [ -f "$hp_dropins/$QH_APP.conf" ] && had_hp=1
+  [ "$QH_APP" = homepage ] && rm -rf "$hp_dropins"
+  [ "$had_hp" = 1 ] && hp_sync
   systemctl --user daemon-reload
   [ "$had_dropin" = 1 ] && systemctl --user restart traefik.service || true
+  # Homepage lets go of the app's network before --purge deletes it.
+  [ "$had_hp" = 1 ] && systemctl --user restart homepage.service || true
   if [ "$purge" = 1 ]; then
     for v in "${vols[@]}"; do podman volume rm -f "$v" >/dev/null 2>&1 || true; done
     for n in "${nets[@]}"; do podman network rm -f "$n" >/dev/null 2>&1 || true; done
@@ -120,7 +153,6 @@ fi
 # ---------- what goes where ----------
 # Units may say __HOST__ where this machine's LAN address belongs (e.g. a start-page link): staged
 # copies get the address, so the comparison and install below see the final text.
-host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 units_src="$here/units"
 if grep -q __HOST__ "$here"/units/* 2>/dev/null; then
   stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
@@ -261,9 +293,15 @@ cp "$here/quadlethub.env" "$manifest"
 # Traefik mounts dynamic/ (one route file per app); it must exist before the first start.
 [ "$QH_APP" = traefik ] && mkdir -p "$qh/traefik/dynamic"
 
+# Homepage's list: refreshed when Homepage itself is installed, or when an app joins an installed Homepage.
+hp_join=0
+if [ "$QH_APP" = homepage ]; then hp_sync
+elif [ -n "${QH_MONITOR:-}" ] && hp_wants_list; then hp_sync; hp_join=1; fi
+
 say "Starting $QH_NAME"
 systemctl --user daemon-reload
 [ -d "$here/traefik/dynamic" ] && systemctl --user restart traefik.service
+[ "$hp_join" = 1 ] && systemctl --user restart homepage.service
 # Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
 # are never restarted one by one (restarting the pod under them makes members that Require each other
 # fail as "dependency"): stop the members, restart the pod, start the members together.

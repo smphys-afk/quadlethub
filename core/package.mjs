@@ -95,6 +95,9 @@ function envFile(app, vars) {
     QH_SECRETS_GEN: gen.map((s) => `${sname(s)}:${s.generate}`).join(" "),
     QH_SECRETS_ASK: ask.map(sname).join(" "),
     QH_MIN_RAM_MB: app.min_ram_mb ?? 0,
+    // For Homepage's QuadletHub group: it joins the app's network and checks the app there directly.
+    QH_DESCRIPTION: app.description ?? "",
+    QH_MONITOR: app.port ? `http://${app.service}:${app.port.container}${app.port.path ?? "/"}` : "",
   };
   for (const s of ask) lines[`QH_PROMPT_${sname(s)}`] = s.ask;
   return "# Written by QuadletHub; read by setup.sh.\n" + Object.entries(lines).map(([k, v]) => `${k}=${q(v)}`).join("\n") + "\n";

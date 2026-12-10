@@ -86,3 +86,11 @@ test("public_host: the Host header the browser sends behind Traefik (no :443)", 
   assert.equal(buildPackage(app, { ...t, https_port: "443" }, SETUP)["hello/README.md"], "H=hi.myhome.duckdns.org");
   assert.equal(buildPackage(app, base, SETUP)["hello/README.md"], "H=");
 });
+
+test("start page: the env file carries the description and the in-network status URL", () => {
+  const f = buildPackage(hello, base, SETUP);
+  assert.equal(env(f, "QH_DESCRIPTION"), "'A tiny web server that echoes the request back; used to test QuadletHub itself.'");
+  assert.equal(env(f, "QH_MONITOR"), "'http://hello:8080/'");
+  const t = buildPackage(hello, { ...base, traefik: true, subdomain: "hi", domain: "myhome" }, SETUP);
+  assert.equal(env(t, "QH_MONITOR"), "'http://hello:8080/'");
+});
