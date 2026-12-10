@@ -39,7 +39,7 @@ jobs:
         run: npm ci && npm run build && npm run test:dist && npx playwright install --with-deps chromium firefox && npx playwright test
       - name: Python tests
         if: hashFiles('tests/py/**') != ''
-        run: python3 -m pytest tests/py
+        run: python3 -m unittest discover -s tests/py
       - name: Public leak scan
         if: hashFiles('tools/scan-generic.sh') != ''
         run: tools/scan-generic.sh

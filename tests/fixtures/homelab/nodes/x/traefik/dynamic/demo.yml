@@ -1,0 +1,10 @@
+http:
+  routers:
+    demo:
+      rule: Host(`demo.example.org`)
+      service: demo
+  services:
+    demo:
+      loadBalancer:
+        servers:
+          - url: "http://demo:8080"

@@ -1,0 +1,27 @@
+# Demo app: notes for the family, reachable at https://demo.example.org
+[Unit]
+Description=Demo (x)
+
+[Container]
+Image=ghcr.io/example/demo:1.2.3
+ContainerName=demo
+Network=demo.network
+Network=newt-net
+User=1000:1000
+ReadOnly=true
+DropCapability=ALL
+AddCapability=CHOWN
+NoNewPrivileges=true
+PodmanArgs=--memory=256m --pids-limit=100
+Volume=demo-data.volume:/data:U
+Volume=/data/media:/media:ro
+Volume=%h/homelab/nodes/x/demo/config.yml:/etc/demo/config.yml:ro,Z
+Environment=TZ=Europe/Berlin
+Environment=BASE_URL=https://demo.example.org
+Secret=db_pass,type=env,target=DB_PASSWORD
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

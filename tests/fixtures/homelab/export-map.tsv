@@ -1,0 +1,2 @@
+demo.example.org	{{subdomain}}.{{domain}}.duckdns.org
+/data/media	{{media_path}}

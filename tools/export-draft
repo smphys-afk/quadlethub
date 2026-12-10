@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""One-time exporter: turns an app's units from a private homelab repo into a draft QuadletHub
+catalog folder. The draft is a starting point for hand work, never ready as is: it is written with
+`hidden: true` and a checklist of every line that needs a person to look at it.
+
+  tools/export-draft --source DIR --map FILE --app ID --units name[,name...] --out catalog/ID
+
+--map is a private TSV of `<literal>\\t<replacement>` lines applied first (e.g. a real domain ->
+{{subdomain}}.{{domain}}.duckdns.org). Keep it outside the repo. Nothing is written outside --out,
+and --out must not exist yet.
+"""
+import argparse
+import os
+import re
+import sys
+
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+SIBLING_DIRS = {".network": "networks", ".volume": "volumes", ".pod": "pods"}
+
+
+def die(msg):
+    print(f"export-draft: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def load_map(path):
+    pairs = []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            if "\t" not in line:
+                die(f"{path}:{n}: expected <literal><TAB><replacement>")
+            lit, rep = line.split("\t", 1)
+            pairs.append((lit, rep))
+    # Longest first, so a full host is replaced before a shorter part of it.
+    return sorted(pairs, key=lambda p: -len(p[0]))
+
+
+def apply_map(text, pairs):
+    for lit, rep in pairs:
+        text = text.replace(lit, rep)
+    return text
+
+
+def find_unit(source, filename):
+    """Path of nodes/<node>/<dir>/<filename>; the first node that has it."""
+    sub = SIBLING_DIRS.get(os.path.splitext(filename)[1], "containers")
+    nodes = os.path.join(source, "nodes")
+    for node in sorted(os.listdir(nodes)):
+        p = os.path.join(nodes, node, sub, filename)
+        if os.path.isfile(p):
+            return node, p
+    return None, None
+
+
+def route_port(source, node, app):
+    """Container port from the app's Traefik route file (url: http://svc:PORT), if any."""
+    base = os.path.join(source, "nodes", node)
+    for d in sorted(os.listdir(base)):
+        p = os.path.join(base, d, "dynamic", f"{app}.yml")
+        if d.startswith("traefik") and os.path.isfile(p):
+            with open(p, encoding="utf-8") as f:
+                m = re.search(r"""url:\s*["']?https?://[^:/\s"']+:(\d+)""", f.read())
+            if m:
+                return int(m.group(1)), os.path.relpath(p, source)
+    return None, None
+
+
+def rewrite_container(text, app, main, port, checklist, fname):
+    out = []
+    mem = None
+    published = False
+    secrets = []
+    for n, line in enumerate(text.split("\n"), 1):
+        where = f"{fname}:{n}"
+        s = line.strip()
+        if s.startswith("#"):
+            checklist.append(f"{where}: comment: remove names of people, places, hosts; keep the why")
+            out.append(line)
+            continue
+        if re.search(r"newt|pangolin", s, re.I):
+            checklist.append(f"{where}: dropped (Pangolin/newt line)")
+            continue
+        m = re.match(r"^Volume=%h/[^:]*:([^:]+)", s)
+        if m:
+            out.append(f"# TODO-STATIC-CONFIG: {m.group(1)} (ship the file as a template, mount from config/)")
+            checklist.append(f"{where}: file from your home folder (static config), now a TODO comment")
+            continue
+        m = re.match(r"^Volume=(/[^:]+|\{\{[a-z_]+\}\}):", s)
+        if m:
+            checklist.append(f"{where}: bind mount of a host path: make it an app field (type: path) or a named volume")
+        if s.startswith("Image="):
+            if "@sha256:" not in s:
+                checklist.append(f"{where}: add the image digest (name:tag@sha256:...)")
+        if s.startswith("Environment=TZ="):
+            line = "Environment=TZ={{tz}}"
+        m = re.match(r"^PodmanArgs=(.*)--memory=(\S+)(.*)$", s)
+        if m and main:
+            mem = m.group(2)
+            line = f"PodmanArgs={m.group(1)}--memory={{{{mem}}}}{m.group(3)}"
+        m = re.match(r"^Secret=([a-z0-9_]+)(.*)$", s)
+        if m:
+            secrets.append(m.group(1))
+            line = f"Secret={app}_{m.group(1)}{m.group(2)}"
+            checklist.append(f"{where}: Secret=: decide generate (length) or ask (prompt) in app.yaml")
+        if s.startswith(("AddCapability", "AddDevice")):
+            checklist.append(f"{where}: {s}: justify it in a comment or remove it")
+        if s.startswith("PublishPort="):
+            published = True
+            mp = re.match(r"^PublishPort=(?:[\d.]+:)?\d+:(\d+)", s)
+            if mp and port is None:
+                port = int(mp.group(1))
+            line = f"{{{{^traefik}}}}\nPublishPort={{{{port}}}}:{mp.group(1) if mp else 'TODO'}\n{{{{/traefik}}}}"
+        out.append(line)
+    text = "\n".join(out)
+    if main and not published:
+        cport = port if port is not None else "TODO"
+        block = f"{{{{^traefik}}}}\nPublishPort={{{{port}}}}:{cport}\n{{{{/traefik}}}}"
+        # After ContainerName= (or the [Container] header), where readers expect ports.
+        text, k = re.subn(r"^(ContainerName=.*)$", lambda m: m.group(1) + "\n" + block, text, count=1, flags=re.M)
+        if not k:
+            text = re.sub(r"^\[Container\]$", lambda m: "[Container]\n" + block, text, count=1, flags=re.M)
+    return text, mem, port, secrets
+
+
+def draft_yaml(app, mem, port, secrets):
+    lines = [
+        f"id: {app}",
+        f"name: TODO",
+        "description: TODO one sentence",
+        "category: TODO  # Media, Security, Productivity, Network, Monitoring, Development, Downloads, Infrastructure",
+        "upstream: TODO https://...",
+        "arch: [amd64]  # TODO add arm64 if the image has it",
+        f"service: {app}",
+        f"port: {{host: TODO, container: {port if port is not None else 'TODO'}, path: /}}",
+        "extra_ports: []",
+        f"mem: {mem or 'TODO'}",
+        "min_ram_mb: TODO",
+        "requires_https: false  # TODO true if logins/passkeys need HTTPS",
+        "health: TODO  # http, container or active",
+        "secrets:" + ("" if secrets else " []"),
+    ]
+    lines += [f"  - {{name: {s}, generate: 32}}  # TODO or ask: \"prompt\"" for s in secrets]
+    lines += ["fields: []  # TODO e.g. media_path (type: path)", "members: []", "files: []",
+              "hidden: true  # set false only after review"]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--source", required=True, help="the private repo (nodes/<node>/containers/...)")
+    ap.add_argument("--map", required=True)
+    ap.add_argument("--app", required=True)
+    ap.add_argument("--units", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+
+    units = [u for u in a.units.split(",") if u]
+    for n in [a.app, *units]:
+        if not NAME.match(n):
+            die(f"'{n}' is not a plain name (a-z, 0-9, -)")
+    out = os.path.realpath(a.out)
+    if os.path.exists(out):
+        die(f"{a.out} exists; remove it or pick another --out")
+    pairs = load_map(a.map)
+
+    files = {}  # name -> text, all inside out
+    checklist = []
+    mem = port = None
+    secrets = []
+    queue = [f"{u}.container" for u in units]
+    seen = set()
+    node0 = None
+    while queue:
+        fname = queue.pop(0)
+        if fname in seen:
+            continue
+        seen.add(fname)
+        node, path = find_unit(a.source, fname)
+        if not path:
+            if fname.endswith(".container"):
+                die(f"no {fname} under {a.source}/nodes/*/containers")
+            checklist.append(f"{fname}: referenced but not found; write it by hand")
+            continue
+        node0 = node0 or node
+        with open(path, encoding="utf-8") as f:
+            text = apply_map(f.read(), pairs)
+        if fname.endswith(".container"):
+            is_main = fname == f"{a.app}.container"
+            if is_main:
+                port, src = route_port(a.source, node, a.app)
+                if src:
+                    checklist.append(f"{src}: Traefik route read for the container port ({port}); QuadletHub writes its own route")
+            text, m, p, s = rewrite_container(text, a.app, is_main, port, checklist, fname)
+            if is_main:
+                mem, port = m, p
+            secrets += s
+            for ref in re.findall(r"^(?:Network|Pod)=([a-z0-9-]+\.(?:network|pod))$", text, re.M):
+                queue.append(ref)
+            for ref in re.findall(r"^Volume=([a-z0-9-]+\.volume):", text, re.M):
+                queue.append(ref)
+        files[fname] = text
+    files["app.yaml"] = draft_yaml(a.app, mem, port, secrets)
+
+    for placeholder in sorted(set(re.findall(r"\{\{([a-z_]+)\}\}", "".join(files.values())))):
+        if placeholder not in {"tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port"}:
+            checklist.append(f"{{{{{placeholder}}}}}: add a field with this id to app.yaml")
+
+    os.makedirs(out)
+    for name, text in files.items():
+        dest = os.path.realpath(os.path.join(out, name))
+        if os.path.dirname(dest) != out:
+            die(f"refusing to write outside --out: {name}")
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write(text)
+    print(f"Draft written to {a.out} (hidden: true). Hand work:")
+    for item in checklist:
+        print(f"  - {item}")
+    print("Then: npm run check, tools/scan-generic.sh, and the pre-push hook before any push.")
+
+
+if __name__ == "__main__":
+    main()
