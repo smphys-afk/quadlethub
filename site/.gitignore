@@ -6,3 +6,4 @@ test-results/
 playwright-report/
 public/setup.sh
 public/check.sh
+src/data/security.json

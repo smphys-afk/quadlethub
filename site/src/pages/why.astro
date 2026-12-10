@@ -1,0 +1,93 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Container from '../components/Container.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import machines from '../data/machines.json';
+import security from '../data/security.json';
+import { url } from '../lib/url';
+
+const f = security;
+const caps = f.addedCaps.map((c) => `${c.cap} (${c.app})`).join(', ');
+---
+
+<BaseLayout
+  title="Why QuadletHub: old hardware, measured"
+  description="Real numbers from old machines running rootless Podman Quadlets, and the hardening every QuadletHub app gets."
+>
+  <Header />
+  <main id="main-content" class="flex-1 py-16">
+    <Container>
+      <SectionHeader as="h1" label="Why QuadletHub" title="Light enough for old hardware, hardened by default" />
+
+      <section class="mt-12 max-w-3xl">
+        <h2 class="text-2xl font-bold text-text-base heading-font">Real machines, measured</h2>
+        <p class="mt-4 text-text-muted">
+          QuadletHub's apps were taken from the author's own homelab, which runs the same way: rootless Podman,
+          one Quadlet unit per container, the same hardening. These are those machines, measured {machines.measured}.
+          The containers on them were not installed from QuadletHub zips, and some of them are not in the catalog;
+          the numbers show what this way of running containers costs on old hardware.
+        </p>
+        <div class="mt-6 overflow-x-auto rounded-xl border border-border">
+          <table class="w-full text-sm text-left">
+            <thead class="text-text-muted">
+              <tr>
+                <th class="p-3">Machine</th><th class="p-3">CPU</th><th class="p-3">AVX</th><th class="p-3">RAM</th>
+                <th class="p-3">Containers</th><th class="p-3">RAM used</th><th class="p-3">CPU idle</th><th class="p-3">Load</th>
+              </tr>
+            </thead>
+            <tbody class="text-text-base">
+              {machines.servers.map((s) => (
+                <tr class="border-t border-border">
+                  <td class="p-3 font-semibold whitespace-nowrap">{s.label}</td>
+                  <td class="p-3">{s.cpu}{s.year && `, ${s.year}`}<br /><span class="text-text-muted">{s.cores}</span></td>
+                  <td class="p-3">{s.avx}</td>
+                  <td class="p-3 whitespace-nowrap">{s.ramGb} GB</td>
+                  <td class="p-3">{s.containers}</td>
+                  <td class="p-3 whitespace-nowrap">{s.usedGb} GB</td>
+                  <td class="p-3">{s.idlePct}%</td>
+                  <td class="p-3">{s.load1}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-4 text-sm text-text-muted">
+          RAM used is the "used" column of <code>free</code> (disk cache not counted). CPU idle is averaged over 60
+          seconds. Load is the 1-minute load average. No container daemon runs on any of them: each container is a
+          systemd service of an ordinary user.
+        </p>
+        <h3 class="mt-8 text-lg font-semibold text-text-base">Measure your own</h3>
+        <p class="mt-2 text-text-muted">Read-only; it changes nothing. The last line takes a minute.</p>
+        <pre class="mt-3 overflow-x-auto rounded-xl border border-border p-4 text-sm"><code>{machines.command}</code></pre>
+      </section>
+
+      <section class="mt-16 max-w-3xl">
+        <h2 class="text-2xl font-bold text-text-base heading-font">Hardening, counted</h2>
+        <p class="mt-4 text-text-muted">
+          Counted from the catalog's unit files when this site was built: {f.apps} apps, {f.containers} containers.
+          The catalog check refuses an app that breaks the rules marked "checked", so these hold for every app.
+        </p>
+        <ul class="mt-6 space-y-3 text-text-base list-disc pl-6">
+          <li><strong>Rootless:</strong> every container runs as a systemd service of your own user, never as root.</li>
+          <li><strong>SELinux stays on</strong> where your system has it: no app turns its label off, none runs privileged (checked).</li>
+          <li>
+            <strong>{f.dropAll} of {f.containers} containers</strong> drop every Linux capability (checked).
+            Added back: {caps || 'none'}.
+          </li>
+          <li><strong>{f.noNewPrivileges} of {f.containers} containers</strong> cannot gain new privileges (checked).</li>
+          <li>
+            <strong>{f.readOnly} of {f.containers} containers</strong> have a read-only root filesystem (checked){f.readOnlyOff.length > 0 && `; the others say why in their unit: ${f.readOnlyOff.map((r) => r.app).join(', ')}`}.
+          </li>
+          <li><strong>Pinned images:</strong> every image is pinned by its sha256 digest, so you run exactly what was tested (checked).</li>
+        </ul>
+        <p class="mt-8">
+          <a href={url('/apps')} class="text-primary-light underline">Browse the apps</a>
+          or <a href={url('/docs/getting-started')} class="text-primary-light underline">start the guide</a>.
+        </p>
+      </section>
+    </Container>
+  </main>
+  <Footer />
+</BaseLayout>

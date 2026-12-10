@@ -1,0 +1,21 @@
+---
+import Container from './Container.astro';
+import machines from '../data/machines.json';
+import { url } from '../lib/url';
+
+const s = machines.servers[0];
+---
+
+<section class="py-10 border-t border-border" data-testid="proof-strip">
+  <Container>
+    <a href={url('/why')} class="block glass-panel rounded-xl border border-border p-6 hover:border-primary transition-colors">
+      <p class="text-sm font-semibold uppercase tracking-[0.18em] text-primary-light">Runs on old hardware</p>
+      <ul class="mt-4 grid gap-4 sm:grid-cols-3 text-text-base">
+        <li><span class="text-2xl font-bold">{s.year} CPU</span><br /><span class="text-sm text-text-muted">{s.cpu}, no AVX</span></li>
+        <li><span class="text-2xl font-bold">{s.containers} containers</span><br /><span class="text-sm text-text-muted">rootless Quadlets, in the homelab these apps come from</span></li>
+        <li><span class="text-2xl font-bold">{s.idlePct}% idle</span><br /><span class="text-sm text-text-muted">CPU, averaged over a minute</span></li>
+      </ul>
+      <p class="mt-4 text-sm text-primary-light">The real numbers, and how to measure your own &rarr;</p>
+    </a>
+  </Container>
+</section>

@@ -7,6 +7,7 @@ export interface NavItem {
 export const mainNav: NavItem[] = [
   { label: 'Apps', href: '/apps' },
   { label: 'Docs', href: '/docs' },
+  { label: 'Why', href: '/why' },
 ];
 
 // The setup guide, in reading order.

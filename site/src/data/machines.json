@@ -1,0 +1,9 @@
+{
+  "measured": "10 Dec 2026",
+  "command": "lscpu | grep -E '^(Model name|CPU\\(s\\)|Core\\(s\\) per socket|Thread\\(s\\) per core)'\nfor f in avx avx2 sse4_2; do grep -qw \"$f\" /proc/cpuinfo && echo \"$f=yes\" || echo \"$f=no\"; done\nfree -m | sed -n '1,2p'\nuptime\necho \"containers running: $(pgrep -xc conmon)\"\npgrep -x dockerd >/dev/null && echo \"dockerd: running\" || echo \"dockerd: none\"\necho \"CPU over 60 s (us sy id wa):\"; vmstat 60 2 | tail -1 | awk '{print $13, $14, $15, $16}'",
+  "servers": [
+    { "label": "Server 1", "cpu": "Intel Core i3-530", "year": 2010, "cores": "2 cores, 4 threads", "avx": "none", "ramGb": 7.7, "containers": 34, "usedGb": 4.1, "idlePct": 93, "load1": 0.16 },
+    { "label": "Server 2", "cpu": "AMD GX-415GA (15 W embedded chip)", "year": 2013, "cores": "4 cores", "avx": "AVX only (no AVX2)", "ramGb": 7.4, "containers": 11, "usedGb": 2.1, "idlePct": 97, "load1": 0.2 },
+    { "label": "Server 3", "cpu": "Small cloud VPS (2 vCPU)", "year": null, "cores": "2 vCPU", "avx": "full", "ramGb": 3.9, "containers": 10, "usedGb": 1.8, "idlePct": 96, "load1": 0.2 }
+  ]
+}

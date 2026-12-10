@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildCatalogJson, loadCatalog, validateApp } from '../../tools/catalog.mjs';
+import { buildCatalogJson, loadCatalog, securityFacts, validateApp } from '../../tools/catalog.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -22,4 +22,6 @@ if (errors.length) {
 const out = join(here, '..', 'src', 'data');
 await mkdir(out, { recursive: true });
 await writeFile(join(out, 'catalog.json'), JSON.stringify(buildCatalogJson(apps, { includeHidden: fixtures }), null, 2) + '\n');
+// The Why page's hardening numbers: the real catalog only, never the test fixtures.
+await writeFile(join(out, 'security.json'), JSON.stringify(securityFacts(await loadCatalog(join(root, 'catalog'))), null, 2) + '\n');
 console.log(`catalog.json: ${apps.length} apps${fixtures ? ' (with fixtures)' : ''}`);

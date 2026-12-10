@@ -22,7 +22,7 @@ function resolves(path) {
   return [p, join(p, 'index.html'), `${p}.html`].some((f) => existsSync(f) && statSync(f).isFile());
 }
 
-for (const page of ['docs/index.html', 'docs/getting-started/index.html', 'check.sh', 'setup.sh']) {
+for (const page of ['why/index.html', 'docs/index.html', 'docs/getting-started/index.html', 'check.sh', 'setup.sh']) {
   if (!existsSync(join(dist, page))) errors.push(`missing ${page}`);
 }
 const catalog = JSON.parse(readFileSync(new URL('../src/data/catalog.json', import.meta.url), 'utf8'));
