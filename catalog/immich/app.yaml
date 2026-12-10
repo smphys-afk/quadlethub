@@ -1,0 +1,20 @@
+id: immich
+name: Immich
+description: "Your own photo and video library: phone backup, albums, sharing, timeline and map. Without the machine-learning part (no faces or smart search)."
+category: Media
+upstream: https://github.com/immich-app/immich
+arch: [amd64, arm64]
+service: immich-server
+port: {host: 2283, container: 2283, path: /api/server/ping}
+extra_ports: []
+mem: 2g
+min_ram_mb: 4096
+requires_https: false
+health: http
+secrets:
+  - {name: db_password, generate: 32}
+fields:
+  - {id: photos_path, label: Library folder, type: path, required: true, help: "where Immich keeps your uploaded photos and videos, e.g. /home/you/Immich; it must exist; files there belong to you"}
+members: []
+files: []
+hidden: true

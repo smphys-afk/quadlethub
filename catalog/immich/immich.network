@@ -1,0 +1,7 @@
+[Network]
+NetworkName=immich
+{{#traefik}}
+# No route out: without machine learning the server needs no internet (the map's tiles are loaded by
+# your browser). Traefik joins this network; Traefik is the only way in.
+Internal=true
+{{/traefik}}

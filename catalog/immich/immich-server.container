@@ -1,0 +1,46 @@
+# Immich: your photo and video library, web page and phone apps. The first person to open the page
+# creates the admin account. No machine-learning container: faces and search by meaning stay off.
+[Unit]
+Description=Immich (QuadletHub)
+After=immich-db.service immich-redis.service
+Requires=immich-db.service immich-redis.service
+
+[Container]
+Image=ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+ContainerName=immich-server
+Network=immich.network
+Network=immich-int.network
+{{^traefik}}
+PublishPort={{port}}:2283
+{{/traefik}}
+# Runs as YOUR user id, so the photos and videos it stores belong to you. Still rootless, no
+# capabilities, read-only image.
+UserNS=keep-id
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=400
+Environment=TZ={{tz}}
+# Originals, thumbnails, transcoded videos and Immich's daily database dumps. "z" lets SELinux (Fedora,
+# RHEL) allow access; elsewhere it does nothing. Never pick your whole home folder (README).
+Volume={{photos_path}}:/data:z
+Environment=DB_HOSTNAME=immich-db
+Environment=DB_USERNAME=immich
+Environment=DB_DATABASE_NAME=immich
+Secret=immich_db_password,type=env,target=DB_PASSWORD
+Environment=REDIS_HOSTNAME=immich-redis
+# Machine learning is not installed; this stops the server from looking for it.
+Environment=IMMICH_MACHINE_LEARNING_ENABLED=false
+HealthCmd=immich-healthcheck
+HealthInterval=30s
+HealthStartPeriod=120s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

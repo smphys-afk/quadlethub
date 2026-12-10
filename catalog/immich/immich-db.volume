@@ -1,0 +1,4 @@
+# Immich's database: albums, people, users, all metadata. Immich also dumps it daily into the library
+# folder's backups/ (README). Back up the library folder.
+[Volume]
+VolumeName=immich-db

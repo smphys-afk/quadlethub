@@ -1,0 +1,4 @@
+[Network]
+NetworkName=immich-int
+# No route out: Immich's Postgres and Valkey live here, reached only by immich-server.
+Internal=true

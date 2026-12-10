@@ -1,0 +1,41 @@
+# Immich's Postgres (Immich's own image: Postgres 14 + VectorChord). VectorChord picks its CPU code at
+# runtime, so it also runs on CPUs without AVX.
+[Unit]
+Description=Immich database (QuadletHub)
+
+[Container]
+# Tag and digest exactly as in Immich's docker-compose.yml for this release. Immich decides when this
+# changes: update it only together with immich-server.
+Image=ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+ContainerName=immich-db
+Network=immich-int.network
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+# The entrypoint writes postgresql.conf from a template at every start, and Postgres puts its socket in
+# /var/run/postgresql: two tmpfs instead of a writable image.
+Tmpfs=/etc/postgresql
+Tmpfs=/var/run/postgresql
+DropCapability=ALL
+NoNewPrivileges=true
+# shm as in Immich's compose (shm_size: 128mb).
+PodmanArgs=--memory=1g --pids-limit=200 --shm-size=128m
+Volume=immich-db.volume:/var/lib/postgresql/data:U
+Environment=POSTGRES_USER=immich
+Environment=POSTGRES_DB=immich
+Environment=POSTGRES_INITDB_ARGS=--data-checksums
+Secret=immich_db_password,type=env,target=POSTGRES_PASSWORD
+HealthCmd=/usr/local/bin/healthcheck.sh
+HealthInterval=10s
+HealthTimeout=5s
+HealthRetries=10
+# Counts as started only once Postgres accepts connections, so the server waits for it.
+Notify=healthy
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

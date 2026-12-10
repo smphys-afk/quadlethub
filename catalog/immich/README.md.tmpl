@@ -1,0 +1,41 @@
+# Immich
+
+Immich answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+Photos and videos you upload are stored in `{{photos_path}}` and belong to you.
+
+## First login
+
+The first person to open the page creates the **admin** account, so open it right after installing.
+Then add the family (Administration → Users). Phone apps: "Immich" for Android and iPhone, server
+address as above.
+
+## What is left out
+
+Immich's machine-learning container is **not** installed: it needs a lot of memory and works best
+with a GPU. Without it there is no face recognition and no "search by meaning"; search by date,
+place, album and file name works, and so does everything else.
+
+## Why these settings
+
+- The server runs as **your own user id** (`UserNS=keep-id`), so the files in `{{photos_path}}` belong
+  to you. Still rootless, read-only, no capabilities.
+- The library folder is mounted with `z`, which lets SELinux (Fedora, RHEL) allow the access: it labels
+  the folder for containers once. Pick a folder just for Immich, **never your whole home folder**.
+- Postgres and Valkey run as user 65534 on a network with no route out; only the server reaches them.
+  Their images are the ones Immich's own compose file names, at the same digest.
+{{#traefik}}- The server's network has no route out either; Traefik is the only way in.
+{{/traefik}}
+## Data and backup
+
+Back up `{{photos_path}}`: originals, and Immich's own daily database dumps in its `backups/` folder.
+The live database is in the Podman volume `immich-db`.
+
+## Update
+
+Immich changes the database image only together with the server. Always update with a new QuadletHub
+download of Immich (both change together), and read Immich's release notes first.
+
+## Remove
+
+    ./setup.sh --uninstall          # keeps the database and the password; your library is never touched
+    ./setup.sh --uninstall --purge  # also deletes the database; your library folder is still never touched
