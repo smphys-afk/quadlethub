@@ -34,6 +34,69 @@ systemctl --user restart jellyfin
 
 The next QuadletHub update will notice the edited file and ask before replacing it.
 
+## Database major versions
+
+Postgres changes its file format between major versions (18 to 19). QuadletHub never moves a database
+to a new major on its own: when the catalog does, the app's release note says so and points here.
+An update across a major starts the new Postgres **empty**, in a new folder of the same volume
+(`/var/lib/postgresql/19/docker`); the old data stays untouched beside it. You carry the data across
+with a dump, and prove nothing was lost by counting the rows of every table before and after.
+
+Rehearsed with Postgres 18.7 to 19.0 on this exact layout, and used in production for 17 to 18 (Infisical:
+789 of 789 tables identical; Nextcloud: 201 of 201). The example is Infisical (`infisical`, database and
+user `infisical`). For Nextcloud stop `nextcloud-app` and use `nextcloud`; for Immich follow Immich's own
+release notes, which ship their own database image.
+
+1. **Stop the app**, not its database, so nothing writes during the dump:
+
+   ```bash
+   systemctl --user stop infisical
+   ```
+
+2. **Count, dump, count again.** The two counts must be identical (nothing wrote):
+
+   ```bash
+   curl -fsSO https://smphys-afk.github.io/quadlethub/pg-rowcounts.sql
+   podman exec -i infisical-db psql -U infisical -d infisical -At < pg-rowcounts.sql > before.txt
+   podman exec infisical-db pg_dump -U infisical -Fc infisical > infisical.pgdump
+   podman exec infisical-db pg_dumpall -U infisical --roles-only > roles.sql
+   podman exec -i infisical-db psql -U infisical -d infisical -At < pg-rowcounts.sql | cmp - before.txt && echo SAME
+   ```
+
+   The dump holds all your data: keep it private, delete it when you are done.
+
+3. **Update** as usual (download the app again, `./setup.sh`), then **stop the app again** at once: it
+   may have started on the empty database.
+
+   ```bash
+   systemctl --user stop infisical
+   ```
+
+4. **Restore** into a fresh database: roles first (an "already exists" error for the main user is
+   fine), then the dump, keeping owners (no `--no-owner`: Nextcloud's tables belong to its own role):
+
+   ```bash
+   podman exec -i infisical-db psql -U infisical -d postgres < roles.sql
+   podman exec infisical-db dropdb -U infisical --force infisical
+   podman exec infisical-db createdb -U infisical infisical
+   podman exec -i infisical-db pg_restore -U infisical -d infisical --exit-on-error < infisical.pgdump
+   podman exec -i infisical-db psql -U infisical -d infisical -At < pg-rowcounts.sql > after.txt
+   test -s after.txt && cmp before.txt after.txt && echo IDENTICAL
+   ```
+
+5. **Start the app** and check it: `systemctl --user start infisical`.
+
+**Rollback**, if the app misbehaves: pin the old Postgres `Image=` line again (see *Changing a version by
+hand* above) and restart; it finds its old data unchanged. Changes made since the switch are lost.
+
+**Clean up** after a couple of weeks: remove the old major's folder from the volume (here 18):
+
+```bash
+systemctl --user stop infisical infisical-db
+podman unshare rm -rf "$(podman volume inspect infisical-db --format '{{.Mountpoint}}')/18"
+systemctl --user start infisical
+```
+
 ## Removing an app
 
 Run these in the folder you unpacked the app into:

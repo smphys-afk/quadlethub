@@ -16,7 +16,7 @@
     "test:e2e": "playwright test",
     "test:a11y": "playwright test e2e/accessibility.spec.ts",
     "test:dist": "node scripts/check-dist.mjs",
-    "scripts:copy": "cp ../core/setup.sh ../core/check.sh ../core/redirect.sh public/"
+    "scripts:copy": "cp ../core/setup.sh ../core/check.sh ../core/redirect.sh ../core/pg-rowcounts.sql public/"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.1.6",

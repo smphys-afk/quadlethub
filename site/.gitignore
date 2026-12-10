@@ -8,3 +8,4 @@ public/setup.sh
 public/check.sh
 src/data/security.json
 public/redirect.sh
+public/pg-rowcounts.sql
