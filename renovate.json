@@ -28,6 +28,18 @@
   ],
   "packageRules": [
     {
+      "description": "Non-breaking updates (patch, minor, digests) merge themselves, only after every CI check on the PR is green",
+      "matchUpdateTypes": [
+        "patch",
+        "minor",
+        "digest",
+        "pinDigest"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "rebase"
+    },
+    {
       "description": "Major bumps never open on their own: approve them from the Dependency Dashboard",
       "matchUpdateTypes": [
         "major"
@@ -73,11 +85,36 @@
       ]
     },
     {
-      "description": "Nothing merges itself",
-      "matchPackageNames": [
-        "*"
+      "description": "Majors are breaking: never merged without a manual review",
+      "matchUpdateTypes": [
+        "major"
       ],
       "automerge": false
+    },
+    {
+      "description": "0.x versions: a minor bump may break (semver), so it is reviewed by hand like a major",
+      "matchCurrentVersion": "/^v?0\\./",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "automerge": false,
+      "labels": [
+        "review"
+      ]
+    },
+    {
+      "description": "Immich ships breaking changes and migration notes in minor releases: reviewed by hand",
+      "matchPackageNames": [
+        "/^ghcr\\.io\\/immich-app\\//"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "automerge": false,
+      "labels": [
+        "review"
+      ]
     }
   ]
 }

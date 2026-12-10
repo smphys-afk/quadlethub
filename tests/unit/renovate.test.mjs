@@ -31,3 +31,42 @@ test("the guide serves the row-count script it tells users to run", async () => 
   assert.match(guide, /## Database major versions/);
   assert.match(guide, /pg-rowcounts\.sql/);
 });
+
+// How Renovate resolves packageRules for one update: every matching rule in order, later ones win.
+// Only the matchers this config uses: matchUpdateTypes, matchPackageNames (exact, "*" or /regex/), matchCurrentVersion (/regex/).
+function effective(u) {
+  const re = (s) => new RegExp(s.slice(1, s.lastIndexOf("/")));
+  const name = (p) => p === "*" || (p.startsWith("/") ? re(p).test(u.pkg) : p === u.pkg);
+  const out = {};
+  for (const r of cfg.packageRules) {
+    if (r.matchUpdateTypes && !r.matchUpdateTypes.includes(u.type)) continue;
+    if (r.matchPackageNames && !r.matchPackageNames.some(name)) continue;
+    if (r.matchCurrentVersion && !re(r.matchCurrentVersion).test(u.version)) continue;
+    Object.assign(out, r);
+  }
+  return out;
+}
+
+test("non-breaking updates merge themselves once CI is green", () => {
+  for (const type of ["patch", "minor", "digest", "pinDigest"]) {
+    const e = effective({ pkg: "docker.io/library/traefik", type, version: "v3.8.1" });
+    assert.equal(e.automerge, true, type);
+  }
+  assert.equal(cfg.ignoreTests ?? false, false, "automerge must wait for the PR's checks");
+  assert.equal(effective({ pkg: "astro", type: "minor", version: "7.4.14" }).automerge, true, "npm minor");
+});
+
+test("breaking changes wait for a manual review", () => {
+  const major = effective({ pkg: "docker.io/library/traefik", type: "major", version: "v3.8.1" });
+  assert.notEqual(major.automerge, true);
+  assert.equal(major.dependencyDashboardApproval, true);
+  // 0.x: a minor bump may break (semver), so it is reviewed like a major.
+  const zero = effective({ pkg: "ghcr.io/henrygd/beszel/beszel", type: "minor", version: "0.21.2" });
+  assert.notEqual(zero.automerge, true);
+  assert.ok(zero.labels?.includes("review"));
+  assert.equal(effective({ pkg: "ghcr.io/henrygd/beszel/beszel", type: "patch", version: "0.21.2" }).automerge, true, "0.x patch");
+  // Immich ships breaking changes in minor releases (migration notes): reviewed by hand.
+  const immich = effective({ pkg: "ghcr.io/immich-app/immich-server", type: "minor", version: "v2.3.1" });
+  assert.notEqual(immich.automerge, true);
+  assert.ok(immich.labels?.includes("review"));
+});
