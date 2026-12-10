@@ -94,3 +94,13 @@ test("start page: the env file carries the description and the in-network status
   const t = buildPackage(hello, { ...base, traefik: true, subdomain: "hi", domain: "myhome" }, SETUP);
   assert.equal(env(t, "QH_MONITOR"), "'http://hello:8080/'");
 });
+
+test("an asked secret of an app id with a dash gets a valid shell variable name", () => {
+  const app = { ...hello, id: "my-app", secrets: [{ name: "tok", ask: "Token" }] };
+  const f = buildPackage(app, base, SETUP);
+  const text = f["my-app/quadlethub.env"];
+  assert.match(text, /^QH_SECRETS_ASK='my-app_tok'$/m);          // the Podman secret keeps its name
+  assert.match(text, /^QH_PROMPT_my_app_tok='Token'$/m);         // the variable uses "_"
+  for (const line of text.split("\n").filter((l) => l && !l.startsWith("#")))
+    assert.match(line, /^[A-Za-z_][A-Za-z0-9_]*=/, `not a shell assignment: ${line}`);
+});

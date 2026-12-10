@@ -99,7 +99,8 @@ function envFile(app, vars) {
     QH_DESCRIPTION: app.description ?? "",
     QH_MONITOR: app.port ? `http://${app.service}:${app.port.container}${app.port.path ?? "/"}` : "",
   };
-  for (const s of ask) lines[`QH_PROMPT_${sname(s)}`] = s.ask;
+  // Shell variable names cannot hold "-" (app ids can): setup.sh looks them up with "_" instead.
+  for (const s of ask) lines[`QH_PROMPT_${sname(s).replace(/-/g, "_")}`] = s.ask;
   return "# Written by QuadletHub; read by setup.sh.\n" + Object.entries(lines).map(([k, v]) => `${k}=${q(v)}`).join("\n") + "\n";
 }
 

@@ -138,6 +138,12 @@ test_first_run_fails_no_start() { new_case; add_first_run 1; rc=$(run)
 test_no_first_run() { new_case; rc=$(run)
   ok nofirstrun '[ "$rc" = 0 ] && ! grep -q "^firstrun" "$STUB_LOG"'; }
 
+# Apps with a dash in their id (beszel-agent): the asked secret keeps its name, its variables use "_".
+test_ask_secret_dash_id() { new_case
+  printf "QH_SECRETS_ASK='hello-x_tok'\nQH_PROMPT_hello_x_tok='Token'\n" >> "$PKG/quadlethub.env"
+  export QH_SECRET_hello_x_tok=given; rc=$(run); unset QH_SECRET_hello_x_tok
+  ok askdash '[ "$rc" = 0 ] && grep -q "secret create hello-x_tok" "$STUB_LOG" && grep -q "^hello-x_tok=given$" "$STUB_DIR/secrets"'; }
+
 test_kdbx_real() { command -v keepassxc-cli >/dev/null || { echo "SKIP kdbx_real: keepassxc-cli not installed"; return; }
   new_case; printf 'pw\npw\n' | keepassxc-cli db-create -p "$T/db.kdbx" >/dev/null 2>&1
   export QH_KDBX_PASSWORD=wrong; rc=$(run --kdbx "$T/db.kdbx")

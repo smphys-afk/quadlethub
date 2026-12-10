@@ -48,7 +48,7 @@ render() { # <app-id> [extra render-cli flags...]
 install() { # <app-id>
   # Secrets the user would type (e.g. the DuckDNS token) get a dummy value: tests run with ACME off.
   (cd "$work/$1" && . ./quadlethub.env &&
-    for s in $QH_SECRETS_ASK; do export "QH_SECRET_$s=qh-test-dummy"; done &&
+    for s in $QH_SECRETS_ASK; do export "QH_SECRET_${s//-/_}=qh-test-dummy"; done &&
     QH_NONINTERACTIVE=1 ./setup.sh --yes)
 }
 

@@ -248,11 +248,11 @@ for spec in ${QH_SECRETS_GEN:-}; do
 done
 for name in ${QH_SECRETS_ASK:-}; do
   podman secret exists "$name" && continue
-  envname="QH_SECRET_$name"
+  envname="QH_SECRET_${name//-/_}"   # variable names use "_" where the secret name has "-"
   if [ -n "${!envname:-}" ]; then
     value=${!envname}
   elif interactive; then
-    prompt="QH_PROMPT_$name"
+    prompt="QH_PROMPT_${name//-/_}"
     read -r -s -p "${!prompt:-$name}: " value; echo
   else
     die "secret $name is needed; run setup.sh in a terminal so it can ask for it"
