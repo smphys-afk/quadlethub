@@ -67,7 +67,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          [ -w /dev/kvm ] || { echo "::error::no usable /dev/kvm on this runner"; exit 1; }
+          # The trigger applies the rule in the background: wait for it, not just for the command.
+          sudo udevadm settle --timeout=10
+          for _ in $(seq 20); do [ -w /dev/kvm ] && break; sleep 0.5; done
+          [ -w /dev/kvm ] || { ls -l /dev/kvm || true; echo "::error::no usable /dev/kvm on this runner"; exit 1; }
       - name: QEMU
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils genisoimage
       - name: Install in the no-AVX VM
