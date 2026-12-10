@@ -16,4 +16,7 @@ fields:
   - {id: downloads_path, label: Downloads folder, type: path, required: true, help: "where finished downloads go, e.g. /home/you/Videos/metube; it must exist; files there belong to you"}
 members: []
 files: []
+# Backups (catalog/backup): unfinished downloads are not worth keeping.
+backup:
+  skip: [metube-temp]
 hidden: false

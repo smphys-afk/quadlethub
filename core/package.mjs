@@ -83,7 +83,11 @@ ${routers}  services:
 ${services}`;
 }
 
-function envFile(app, vars) {
+function envFile(app, vars, out = {}) {
+  // Backups: the volumes this download installs (minus the app's skip list) and its database dumps.
+  const skip = new Set(app.backup?.skip ?? []);
+  const volumes = Object.entries(out).filter(([n]) => n.endsWith(".volume"))
+    .map(([, body]) => /^VolumeName=(.+)$/m.exec(body)?.[1].trim()).filter((v) => v && !skip.has(v));
   const gen = (app.secrets ?? []).filter((s) => s.generate);
   const ask = (app.secrets ?? []).filter((s) => s.ask);
   const sname = (s) => `${app.id}_${s.name}`;
@@ -115,6 +119,9 @@ function envFile(app, vars) {
     QH_MONITOR: app.port ? `http://${app.service}:${app.port.container}${app.port.path ?? "/"}` : "",
   };
   // Shell variable names cannot hold "-" (app ids can): setup.sh looks them up with "_" instead.
+  lines.QH_VOLUMES = volumes.join(" ");
+  lines.QH_BACKUP_DUMPS = (app.backup?.dumps ?? []).filter((d) => Object.values(out).some((b) => b.includes(`ContainerName=${d.container}\n`)))
+    .map((d) => `${d.file}|${d.container}|${d.command}`).join("\n");
   for (const s of ask) lines[`QH_PROMPT_${sname(s).replace(/-/g, "_")}`] = s.ask;
   return "# Written by QuadletHub; read by setup.sh.\n" + Object.entries(lines).map(([k, v]) => `${k}=${q(v)}`).join("\n") + "\n";
 }
@@ -136,7 +143,7 @@ export function buildPackage(app, values, setupSh) {
     out[`${id}/traefik/traefik.container.d/${id}.conf`] = `[Container]\nNetwork=${id}.network\n`;
     out[`${id}/traefik/dynamic/${id}.yml`] = route(app, vars);
   }
-  out[`${id}/quadlethub.env`] = envFile(app, vars);
+  out[`${id}/quadlethub.env`] = envFile(app, vars, out);
   out[`${id}/setup.sh`] = setupSh;
   return out;
 }

@@ -7,7 +7,8 @@ import { templateVariables } from "../core/render.mjs";
 export const CATEGORIES = ["Media", "Security", "Productivity", "Network", "Monitoring", "Development", "Downloads", "Infrastructure"];
 export const ARCHES = ["amd64", "arm64"];
 const KEYS = ["id", "name", "description", "category", "upstream", "arch", "service", "port", "extra_ports", "mem",
-  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden"];
+  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden", "backup"];
+const OPTIONAL_KEYS = ["backup"];
 const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "clean_urls", "public_url", "public_host"];
 const IMAGE = /^Image=[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)*:[^\s@]+@sha256:[0-9a-f]{64}$/;
 
@@ -97,7 +98,7 @@ export function validateApp(app, all) {
   const errors = [];
   const id = app.id;
   for (const k of Object.keys(app)) if (!KEYS.includes(k) && k !== "folder" && k !== "templates") errors.push(`unknown key '${k}'`);
-  for (const k of KEYS) if (!(k in app)) errors.push(`missing key '${k}'`);
+  for (const k of KEYS) if (!(k in app) && !OPTIONAL_KEYS.includes(k)) errors.push(`missing key '${k}'`);
   if (!/^[a-z0-9-]+$/.test(id ?? "")) errors.push(`id '${id}' must match ^[a-z0-9-]+$`);
   if (id !== app.folder) errors.push(`id '${id}' differs from folder '${app.folder}'`);
   if (!CATEGORIES.includes(app.category)) errors.push(`category '${app.category}' is not one of ${CATEGORIES.join(", ")}`);
@@ -113,6 +114,7 @@ export function validateApp(app, all) {
     if (s.optional && !s.ask) errors.push(`secret '${s.name}': only asked secrets can be optional`);
   }
 
+  errors.push(...backupErrors(app));
   const allowed = new Set([...COMMON_VARS, ...(app.fields ?? []).map((f) => f.id), ...(app.members ?? []).map((m) => m.id),
     ...(app.members ?? []).filter((m) => m.port).map((m) => `${m.id}_url`)]);
   for (const [file, text] of Object.entries(app.templates ?? {})) {
@@ -147,6 +149,38 @@ export function validateApp(app, all) {
     if (other === app) continue;
     if (other.id === id) errors.push(`duplicate id '${id}'`);
     for (const p of hostPorts(app)) if (hostPorts(other).includes(p)) errors.push(`port ${p} used by ${other.id}`);
+  }
+  return errors;
+}
+
+// Backups (catalog/backup): every volume is copied, every database is dumped. A Postgres container's live
+// files are useless in a backup, so it needs a dump and its volume must be skipped.
+function backupErrors(app) {
+  const errors = [];
+  const b = app.backup ?? {};
+  const t = app.templates ?? {};
+  const containers = {};
+  for (const [file, text] of Object.entries(t)) {
+    if (!file.endsWith(".container")) continue;
+    const name = /^ContainerName=(.+)$/m.exec(text)?.[1].trim();
+    if (name) containers[name] = text;
+  }
+  const volumeName = (unit) => /^VolumeName=(.+)$/m.exec(t[unit] ?? "")?.[1].trim();
+  const volumes = new Set(Object.keys(t).filter((f) => f.endsWith(".volume")).map(volumeName).filter(Boolean));
+  const dumps = b.dumps ?? [];
+  for (const d of dumps) {
+    if (!/^[A-Za-z0-9._-]+$/.test(d.file ?? "")) errors.push(`backup dump file '${d.file}' must be a plain file name`);
+    if (!containers[d.container]) errors.push(`backup dump ${d.file}: no container '${d.container}' in this app`);
+    if (typeof d.command !== "string" || !d.command.trim() || d.command.includes("\n")) errors.push(`backup dump ${d.file}: command must be one line`);
+  }
+  for (const v of b.skip ?? []) if (!volumes.has(v)) errors.push(`backup skip '${v}': no such volume in this app`);
+  for (const [name, text] of Object.entries(containers)) {
+    if (!/^Image=\S*postgres[:@]/m.test(text)) continue;
+    if (!dumps.some((d) => d.container === name)) errors.push(`${name} (Postgres) needs a backup dump (backup.dumps), e.g. pg_dump -Fc`);
+    for (const m of text.matchAll(/^Volume=([^:]+\.volume):/gm)) {
+      const v = volumeName(m[1]);
+      if (v && !(b.skip ?? []).includes(v)) errors.push(`${name}: volume ${v} holds live database files; add it to backup.skip (the dump is the backup)`);
+    }
   }
   return errors;
 }

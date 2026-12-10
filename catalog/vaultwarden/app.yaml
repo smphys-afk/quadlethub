@@ -16,4 +16,9 @@ secrets: []
 fields: []
 members: []
 files: []
+# Backups (catalog/backup): Vaultwarden's own online SQLite backup, streamed out and removed again
+# (a plain copy of db.sqlite3 could catch a write in flight); the volume is backed up as well.
+backup:
+  dumps:
+    - {file: vaultwarden.sqlite, container: vaultwarden, command: "/vaultwarden backup >&2 && f=$(ls -t /data/db_*.sqlite3 | head -n1) && cat \"$f\" && rm \"$f\""}
 hidden: false

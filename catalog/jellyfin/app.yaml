@@ -16,4 +16,7 @@ fields:
   - {id: media_path, label: Media folder, type: path, required: true, help: "the folder with your films and shows, e.g. /mnt/videos; mounted read-only"}
 members: []
 files: []
+# Backups (catalog/backup): the cache is rebuilt by Jellyfin.
+backup:
+  skip: [jellyfin-cache]
 hidden: false

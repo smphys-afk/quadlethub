@@ -161,3 +161,37 @@ test("accepts: health check with a config check.sh", async () => {
   await rm(dir, { recursive: true });
   assert.ok(!errors.some((e) => /health/.test(e)), JSON.stringify(errors));
 });
+
+// Backups: a Postgres database is only backed up as a dump; its live files are skipped.
+const pgUnit = (img) => `[Container]\nContainerName=hello-db\nImage=${img}\nVolume=hello-db.volume:/var/lib/postgresql:U\nReadOnly=true\nDropCapability=ALL\nNoNewPrivileges=true\n`;
+const PG = "docker.io/library/postgres:18.7-alpine3.24@sha256:" + "a".repeat(64);
+async function withDb(backup) {
+  return mutated(async (d) => {
+    await writeFile(join(d, "hello", "hello-db.container"), pgUnit(PG));
+    await writeFile(join(d, "hello", "hello-db.volume"), "[Volume]\nVolumeName=hello-db\n");
+    if (backup) await edit("app.yaml", "hidden: true", `hidden: true\nbackup: ${backup}`)(d);
+  });
+}
+test("rejects: Postgres container without a dump", async () => {
+  const { dir, errors } = await withDb();
+  await rm(dir, { recursive: true });
+  assert.ok(errors.some((e) => /hello-db.*needs a backup dump/.test(e)), JSON.stringify(errors));
+});
+test("rejects: Postgres volume not skipped (live database files)", async () => {
+  const { dir, errors } = await withDb('{dumps: [{file: hello.pgdump, container: hello-db, command: "pg_dump -U hello -Fc hello"}]}');
+  await rm(dir, { recursive: true });
+  assert.ok(errors.some((e) => /hello-db.*skip/.test(e)), JSON.stringify(errors));
+});
+test("accepts: Postgres with a dump and its volume skipped", async () => {
+  const { dir, errors } = await withDb('{dumps: [{file: hello.pgdump, container: hello-db, command: "pg_dump -U hello -Fc hello"}], skip: [hello-db]}');
+  await rm(dir, { recursive: true });
+  assert.ok(!errors.some((e) => /backup|dump|skip/.test(e)), JSON.stringify(errors));
+});
+test("rejects: a dump naming a container the app does not have", async () => {
+  const { dir, errors } = await mutated(edit("app.yaml", "hidden: true", 'hidden: true\nbackup: {dumps: [{file: x.sql, container: nope, command: "true"}]}'));
+  await rm(dir, { recursive: true });
+  assert.ok(errors.some((e) => /dump x.sql: no container 'nope'/.test(e)), JSON.stringify(errors));
+});
+test("every real app with a Postgres container has a dump", async () => {
+  for (const a of await loadCatalog(REAL)) assert.deepEqual(validateApp(a, []).filter((e) => /backup|dump|skip/.test(e)), [], a.id);
+});

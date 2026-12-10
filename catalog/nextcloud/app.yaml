@@ -17,4 +17,11 @@ secrets:
 fields: []
 members: []
 files: []
+# Backups (catalog/backup): the database as a dump. Nextcloud logs in as its own role (oc_admin), which
+# pg_dump leaves out, so the roles are dumped too. Live database files are skipped.
+backup:
+  dumps:
+    - {file: nextcloud.pgdump, container: nextcloud-db, command: "pg_dump -U nextcloud -Fc nextcloud"}
+    - {file: nextcloud-roles.sql, container: nextcloud-db, command: "pg_dumpall -U nextcloud --roles-only"}
+  skip: [nextcloud-db]
 hidden: false

@@ -164,3 +164,11 @@ test("optional asked secrets are listed for setup.sh", () => {
   const app = { ...hello, secrets: [...hello.secrets, { name: "push", ask: "Push URL (optional)", optional: true }] };
   assert.equal(env(buildPackage(app, base, SETUP), "QH_SECRETS_OPTIONAL"), "'hello_push'");
 });
+
+test("backup info in the manifest: volumes (minus skipped) and dumps", () => {
+  const app = { ...hello, templates: { ...hello.templates, "hello-data.volume": "[Volume]\nVolumeName=hello-data\n", "hello-cache.volume": "[Volume]\nVolumeName=hello-cache\n" },
+    backup: { skip: ["hello-cache"], dumps: [{ file: "hello.sqlite", container: "hello", command: "cat /data/db.sqlite" }] } };
+  const f = buildPackage(app, base, SETUP);
+  assert.equal(env(f, "QH_VOLUMES"), "'hello-data'");
+  assert.equal(env(f, "QH_BACKUP_DUMPS"), "'hello.sqlite|hello|cat /data/db.sqlite'");
+});

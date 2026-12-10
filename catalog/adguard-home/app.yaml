@@ -18,4 +18,7 @@ secrets:
 fields: []
 members: []
 files: []
+# Backups (catalog/backup): query log, statistics and downloaded filter lists are rebuilt.
+backup:
+  skip: [adguard-home-work]
 hidden: false

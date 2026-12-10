@@ -18,4 +18,9 @@ fields:
   - {id: import_path, label: Existing photos (read-only), type: path, required: false, help: "optional: a folder of photos you already have, e.g. /home/you/Pictures; Immich shows them as an External Library and can never change or delete them"}
 members: []
 files: []
+# Backups (catalog/backup): the database as a dump; its live files are skipped.
+backup:
+  dumps:
+    - {file: immich.pgdump, container: immich-db, command: "pg_dump -U immich -Fc immich"}
+  skip: [immich-db]
 hidden: false
