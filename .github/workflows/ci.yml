@@ -27,8 +27,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check
-      - name: Install keepassxc and shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq keepassxc shellcheck
+      - name: Install keepassxc, shellcheck and PyYAML
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq keepassxc shellcheck python3-yaml
       - run: npm run test:setup
       - name: shellcheck
         run: git ls-files '*.sh' 'tests/setup/stubs/*' | xargs shellcheck

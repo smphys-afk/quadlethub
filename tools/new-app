@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+"""new-app: an image or a compose file in, a hardened QuadletHub catalog entry out (admin tool).
+
+  tools/new-app probe (--image REF | --compose FILE --service SVC) [--with DEP,DEP] [--wait 15]
+  tools/new-app gen   --id ID (--image REF | --compose FILE [--main SVC]) --port HOST:CONTAINER
+                      [--loosen SVC:OPTS]... [--pod [SVC,SVC,...]] [--egress SVC,SVC] [--catalog DIR]
+
+probe  runs the service on this machine and finds the least privilege that keeps it running, then
+       prints the --loosen option for gen. It tries the strictest profile first and loosens one step
+       at a time. "Running" is not "working": check the app afterwards.
+gen    writes DIR/<id>/ (default catalog/<id>/) and nothing else. Every container starts from the
+       strictest baseline. Compose settings that would widen access (ports, privileged, cap_add,
+       devices, host networks, docker.sock, bind mounts) are NOT carried over; each one is reported.
+       The main service gets the template parts every QuadletHub app has: its port published only
+       without Traefik, {{mem}} and {{tz}}. Images are pinned to tag@sha256:<manifest list digest>
+       and app.yaml's arch comes from the manifest list (skopeo inspect --raw).
+       --pod groups services (all, or the listed ones) into <id>.pod: they share one network
+       namespace and reach each other on localhost. One namespace means one set of networks: keep
+       databases out of the pod.
+Secrets: env values that look like secrets become Podman secrets (generate: 48 in app.yaml). Values
+that are equal in the compose file (a database password and the app's copy of it) share one secret.
+"""
+import argparse, hashlib, json, os, re, shlex, subprocess, sys, time, uuid
+import yaml
+
+BASE = {"user": "65534", "ro": True, "tmp": ["/tmp"], "caps": [], "mem": "512m", "pids": 200}
+BIGTMP = ["/tmp", "/run", "/var/tmp"]
+CAPS = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER", "NET_BIND_SERVICE"]
+SECRET_KEY = re.compile(r"(PASS(WORD)?|SECRET|TOKEN|API_?KEY|PRIVATE|SALT|ENCRYPTION|AUTH_?KEY|_KEY$|^KEY$|CREDENTIAL)", re.I)
+URL_CRED = re.compile(r"://[^/\s:@]*:[^@/\s]+@")
+ROOTISH = ("", "0", "root", "0:0", "root:root")
+warnings = []
+
+
+def warn(msg):
+    warnings.append(msg)
+
+
+# ---------- compose parsing ----------
+
+def listify(v):
+    if v is None:
+        return []
+    if isinstance(v, str):
+        return shlex.split(v)
+    return [str(x) for x in v]
+
+
+def load_compose(path):
+    with open(path) as f:
+        doc = yaml.safe_load(f)
+    if not isinstance(doc, dict) or "services" not in doc:
+        sys.exit(f"{path}: no 'services:' key, is this a compose file?")
+    return doc
+
+
+def image_doc(image):
+    """--image REF without a compose file: one service named like the image."""
+    name = re.sub(r"[^a-z0-9-]", "-", image.split("/")[-1].split(":")[0].split("@")[0].lower()).strip("-") or "app"
+    return {"services": {name: {"image": image}}}, name
+
+
+def interp(v):
+    """${VAR:-default} -> default, ${VAR} -> environment or empty."""
+    def sub(m):
+        name, default = m.group(1), m.group(3)
+        return os.environ.get(name) or (default if default is not None else "")
+    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(:?-([^}]*))?\}", sub, str(v))
+
+
+def qualify(image):
+    """postgres:14 -> docker.io/library/postgres:14 ; org/app:1 -> docker.io/org/app:1"""
+    first = image.split("/")[0]
+    if "/" in image and ("." in first or ":" in first or first == "localhost"):
+        return image
+    return "docker.io/" + (image if "/" in image else "library/" + image)
+
+
+def parse_service(doc, name):
+    s = doc["services"][name]
+    env = s.get("environment") or {}
+    if isinstance(env, list):
+        env = dict(e.split("=", 1) if "=" in e else (e, "") for e in env)
+    env = {str(k): ("" if v is None else str(v)) for k, v in env.items()}
+    vols, tmpfs = [], listify(s.get("tmpfs"))
+    for v in s.get("volumes") or []:
+        if isinstance(v, dict):
+            src, dst, ro = v.get("source", ""), v.get("target", ""), v.get("read_only", False)
+            kind = v.get("type", "volume")
+        else:
+            parts = str(v).split(":")
+            src, dst = parts[0], parts[1] if len(parts) > 1 else ""
+            ro = len(parts) > 2 and "ro" in parts[2].split(",")
+            kind = "bind" if src.startswith(("/", ".", "~")) else "volume"
+        if not dst:
+            warn(f"{name}: anonymous volume {v!r} skipped")
+        elif kind == "bind" or "docker.sock" in src:
+            warn(f"{name}: bind mount {src}:{dst} NOT carried over (make it an app field of type path, or a volume)")
+        else:
+            vols.append((src, dst, ro))
+    for key in ("privileged", "cap_add", "devices", "network_mode", "pid", "ipc", "userns_mode",
+                "security_opt", "sysctls", "extra_hosts", "env_file", "pull_policy"):
+        if s.get(key):
+            warn(f"{name}: '{key}: {s[key]}' NOT carried over" +
+                 (" (put real values in Podman secrets)" if key == "env_file" else ""))
+    ports = [str(p) for p in s.get("ports") or []]
+    dep = s.get("depends_on") or []
+    return {
+        "name": name, "image": qualify(interp(s["image"])) if s.get("image") else "", "env": env, "vols": vols,
+        "tmpfs": tmpfs, "cmd": listify(s.get("command")), "entry": listify(s.get("entrypoint")),
+        "user": str(s["user"]) if s.get("user") else None,
+        "deps": list(dep.keys()) if isinstance(dep, dict) else list(dep),
+        "ports": ports, "health": s.get("healthcheck"), "restart": s.get("restart", "on-failure"),
+    }
+
+
+def is_secret(k, v):
+    return bool(SECRET_KEY.search(k) or URL_CRED.search(v))
+
+
+# ---------- profiles ----------
+
+def parse_loosen(text):
+    p = {}
+    for tok in filter(None, text.split(",")):
+        if tok == "rw":
+            p["ro"] = False
+        elif tok.startswith("user="):
+            p["user"] = None if tok[5:] == "img" else tok[5:]
+        elif tok.startswith("tmp="):
+            p["tmp"] = tok[4:].split("+")
+        elif tok.startswith("cap="):
+            p["caps"] = tok[4:].split("+")
+        elif tok.startswith("mem="):
+            p["mem"] = tok[4:]
+        elif tok.startswith("pids="):
+            p["pids"] = int(tok[5:])
+        else:
+            sys.exit(f"unknown --loosen option '{tok}' (rw, user=ID|img, tmp=/a+/b, cap=A+B, mem=1g, pids=N)")
+    return p
+
+
+def loosen_text(prof):
+    out = []
+    if prof["user"] != BASE["user"]:
+        out.append("user=" + ("img" if prof["user"] is None else prof["user"]))
+    if not prof["ro"]:
+        out.append("rw")
+    if prof["tmp"] != BASE["tmp"]:
+        out.append("tmp=" + "+".join(prof["tmp"]))
+    if prof["caps"]:
+        out.append("cap=" + "+".join(prof["caps"]))
+    return ",".join(out) or "(baseline, nothing loosened)"
+
+
+def podman_flags(prof):
+    f = ["--cap-drop=ALL", "--security-opt=no-new-privileges", f"--memory={prof['mem']}",
+         f"--pids-limit={prof['pids']}"]
+    if prof["user"] is not None:
+        f.append(f"--user={prof['user']}")
+    if prof["ro"]:
+        f.append("--read-only")
+    f += [f"--tmpfs={t}" for t in prof["tmp"]]
+    f += [f"--cap-add={c}" for c in prof["caps"]]
+    return f
+
+
+# ---------- gen ----------
+
+def q(v):
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"' if re.search(r'[\s"\\]', v) else v
+
+
+def no_spec(v):
+    """systemd expands %-specifiers (%h = home, ...) in these values: keep them literal."""
+    return v.replace("%", "%%")
+
+
+def env_literal(v):
+    """Environment= values also get ${VAR} substitution from systemd: keep $ literal too."""
+    return no_spec(v).replace("$", "$$")
+
+
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+
+
+def check_name(v, what):
+    """App, service and volume names become file names, unit names and network aliases: lower-case letters,
+    digits and - only (no slash, no dot, no whitespace), so nothing can be written outside catalog/<id>/."""
+    if not NAME.fullmatch(str(v)):
+        sys.exit(f"refusing {what} name {v!r}: use a-z, 0-9 and - (starting with a letter or digit)")
+
+
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def check_lines(lines, what):
+    """Each entry must stay one line: a newline (or any control character) in a compose value would end the
+    directive and let the rest add new directives or sections to the unit. Units are templates here, so
+    {{ and }} from a compose value would inject template tags: refused too."""
+    for line in lines:
+        if CONTROL.search(line):
+            sys.exit(f"{what}: refusing a compose value with a control character (newline?): {line!r}")
+    for line in lines:
+        if ("{{" in line or "}}" in line) and not TEMPLATE_OK.fullmatch(line):
+            sys.exit(f"{what}: refusing a compose value containing {{{{ or }}}} (template tags): {line!r}")
+
+
+# The only lines that may hold template tags: the ones gen writes itself.
+TEMPLATE_OK = re.compile(r"\{\{\^traefik\}\}|\{\{/traefik\}\}|PublishPort=\{\{port\}\}:\d+|"
+                         r"PodmanArgs=--memory=\{\{mem\}\} --pids-limit=\d+|Environment=TZ=\{\{tz\}\}")
+
+
+def publish_block(port):
+    return ["{{^traefik}}", f"PublishPort={{{{port}}}}:{port}", "{{/traefik}}"]
+
+
+def render_container(app, s, prof, nets, secrets, volnames, deps, pod=None, main=False, port=None, multi=False):
+    unit = app if main else f"{app}-{s['name']}"
+    L = ["[Unit]", f"Description={app}: {s['name']}"]
+    for d in deps:
+        dep_unit = app if d == "__main__" else f"{app}-{d}"
+        L += [f"After={dep_unit}.service", f"Requires={dep_unit}.service"]
+    L += ["", "[Container]"]
+    L += [f"Image={s['image']}", f"ContainerName={unit}"]
+    if pod:
+        L.append(f"Pod={pod}.pod")  # networks belong to the pod; members share its namespace
+    else:
+        L += [f"Network={n}" for n in nets]
+        if main:
+            L += publish_block(port)
+    if prof["user"] is not None:
+        L.append(f"User={prof['user']}")
+    L.append("ReadOnly=true" if prof["ro"] else "# ReadOnly off: this image writes to its own filesystem")
+    L += [f"Tmpfs={t}" for t in prof["tmp"]]
+    L.append("DropCapability=ALL")
+    L += [f"AddCapability={c}" for c in prof["caps"]]
+    L.append("NoNewPrivileges=true")
+    L.append(f"PodmanArgs=--memory={'{{mem}}' if main else prof['mem']} --pids-limit={prof['pids']}")
+    if s["entry"]:
+        L.append("Entrypoint=" + no_spec(" ".join(shlex.quote(x) for x in s["entry"])))
+    if s["cmd"]:
+        L.append("Exec=" + no_spec(" ".join(shlex.quote(x) for x in s["cmd"])))
+    for vname, dst, ro in s["vols"]:
+        L.append(f"Volume={volnames[vname]}:{dst}:{'ro,' if ro else ''}U")
+    L.append("Environment=TZ={{tz}}")
+    for k, v in s["env"].items():
+        if k == "TZ":
+            continue
+        if k in secrets:
+            L.append(f"Secret={secrets[k]},type=env,target={k}")
+        elif "${" in v:
+            L.append(f"# TODO {k}: value uses ${{...}} interpolation, set it by hand")
+        else:
+            L.append(f"Environment={q(env_literal(k + '=' + v))}")
+    h = s["health"]
+    if h and h.get("test") and h["test"] != ["NONE"]:
+        t = h["test"]
+        if isinstance(t, str) or t[0] == "CMD-SHELL":
+            cmdline = t if isinstance(t, str) else t[1]
+        else:
+            cmdline = " ".join(shlex.quote(x) for x in (t[1:] if t[0] == "CMD" else t))
+        L.append("HealthCmd=" + no_spec(cmdline))
+        for key, opt in (("interval", "Interval"), ("timeout", "Timeout"), ("retries", "Retries"),
+                         ("start_period", "StartPeriod")):
+            if h.get(key):
+                L.append(f"Health{opt}={h[key]}")
+    for p in s["ports"]:
+        L.append(f"# compose published '{p}': dropped; the main service's port is the form's port")
+    L += ["# Pull= is deliberately NOT set: images change only when the pinned digest changes.",
+          "", "[Service]", f"Restart={'always' if s['restart'] in ('always', 'unless-stopped') else 'on-failure'}",
+          "RestartSec=10", "TimeoutStartSec=300", "", "[Install]", "WantedBy=default.target", ""]
+    secret_mountpoints(L)
+    check_lines(L, f"{unit}.container")
+    return "\n".join(L)
+
+
+def secret_mountpoints(L):
+    """Read-only unit + secret mounted as a file under /run/secrets -> add Tmpfs=/run/secrets.
+    crun cannot create the mount point in a read-only rootfs (seen with crun 1.31). Secrets are
+    passed as type=env today, so this is a safety net."""
+    if "ReadOnly=true" not in L or "Tmpfs=/run/secrets" in L:
+        return
+    for line in L:
+        if line.startswith("Secret=") and "type=env" not in line:
+            opts = dict(o.split("=", 1) for o in line[len("Secret="):].split(",")[1:] if "=" in o)
+            tgt = opts.get("target", "")
+            if not tgt.startswith("/") or tgt.startswith("/run/secrets/"):
+                L.insert(max(i for i, x in enumerate(L) if x.startswith("Tmpfs=") or x == "ReadOnly=true") + 1,
+                         "Tmpfs=/run/secrets")
+                return
+
+
+def render_pod(app, members, nets, port=None):
+    L = ["[Unit]", f"Description={app}: pod ({', '.join(members)})", "", "[Pod]", f"PodName={app}",
+         "# Members share this network namespace and talk over localhost."]
+    L += [f"Network={n}" for n in nets]
+    L += [f"AddHost={m}:127.0.0.1" for m in members]
+    if port:
+        L += publish_block(port)
+    L += ["", "[Install]", "WantedBy=default.target", ""]
+    check_lines(L, f"{app}.pod")
+    return "\n".join(L)
+
+
+def resolve_image(image):
+    """image:tag -> image:tag@sha256:<digest of the manifest list>, and the arches it has."""
+    ref = image.split("@")[0]
+    tag = ref.rsplit(":", 1)[1] if ":" in ref.split("/")[-1] else ""
+    if not tag or tag == "latest":
+        sys.exit(f"image '{image}' needs a pinned version tag (not :latest); look one up on its registry")
+    r = subprocess.run(["skopeo", "inspect", "--raw", f"docker://{ref}"], capture_output=True)
+    if r.returncode:
+        sys.exit(f"skopeo inspect {ref} failed: {r.stderr.decode(errors='replace').strip()}")
+    raw = r.stdout
+    digest = hashlib.sha256(raw).hexdigest()
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        sys.exit(f"{ref}: registry answer is not JSON")
+    arches = []
+    for m in doc.get("manifests") or []:
+        a = (m.get("platform") or {}).get("architecture")
+        if a in ("amd64", "arm64") and a not in arches:
+            arches.append(a)
+    if not doc.get("manifests"):
+        warn(f"{ref}: single-arch image (no manifest list); arch set to amd64, check it")
+        arches = ["amd64"]
+    if "amd64" not in arches:
+        warn(f"{ref}: no amd64 image in the manifest list")
+    return f"{ref}@sha256:{digest}", [a for a in ("amd64", "arm64") if a in arches]
+
+
+def draft_yaml(app, port, mem, arches, secret_list, health, loosened):
+    lines = [
+        f"id: {app}",
+        "name: TODO",
+        "description: TODO one sentence",
+        "category: TODO  # Media, Security, Productivity, Network, Monitoring, Development, Downloads, Infrastructure",
+        "upstream: TODO  # https://... of the project",
+        f"arch: [{', '.join(arches)}]",
+        f"service: {app}",
+        f"port: {{host: {port[0]}, container: {port[1]}, path: /}}",
+        "extra_ports: []",
+        f"mem: {mem}",
+        "min_ram_mb: TODO",
+        "requires_https: false  # true if logins or passkeys need HTTPS",
+        f"health: {health}",
+        "secrets:" + ("" if secret_list else " []"),
+    ]
+    lines += [f"  - {{name: {n}, generate: 48}}" for n in secret_list]
+    lines += ["fields: []", "members: []", "files: []", "hidden: true  # set false after review and a green CI run"]
+    if loosened:
+        lines.insert(0, "# Loosened by probe (explain each in README.md.tmpl): " + "; ".join(loosened))
+    return "\n".join(lines) + "\n"
+
+
+def draft_readme(app, loosened, warns):
+    # Lines from upstream names and compose values: plain text, so they must not hold template tags.
+    body = [f"- {x}: TODO why" for x in loosened] or ["- nothing loosened"]
+    if warns:
+        body += ["", "Left out on purpose (from the upstream compose file):", ""] + [f"- {w}" for w in warns]
+    for line in body:
+        if "{{" in line or "}}" in line:
+            sys.exit(f"README.md.tmpl: refusing text with template tags: {line!r}")
+    head = [f"# {app}", "",
+            "Open {{#traefik}}https://{{subdomain}}.{{domain}}.duckdns.org{{/traefik}}"
+            "{{^traefik}}http://<this machine>:{{port}}{{/traefik}}.", "",
+            "TODO: first login, where the data lives, what to back up.", "",
+            "## Hardening", "",
+            "Every container runs as a non-root user with a read-only filesystem, no capabilities and no new",
+            "privileges, unless listed here with the reason:", ""]
+    return "\n".join(head + body) + "\n"
+
+
+def cmd_gen(a):
+    if bool(a.image) == bool(a.compose):
+        sys.exit("give exactly one of --image or --compose")
+    check_name(a.id, "app")
+    if a.compose:
+        doc = load_compose(a.compose)
+        main_svc = a.main
+    else:
+        doc, main_svc = image_doc(a.image)
+    svcs = {n: parse_service(doc, n) for n in doc["services"]}
+    for n, sv in svcs.items():
+        check_name(n, "service")
+        for v in sv["vols"]:
+            check_name(v[0], f"volume (service {n})")
+        if not sv["image"]:
+            sys.exit(f"service {n} has no image: (build: is not supported)")
+    if len(svcs) == 1:
+        main_svc = main_svc or next(iter(svcs))
+    if main_svc not in svcs:
+        sys.exit(f"--main must name the service users open, one of: {', '.join(svcs)}")
+    m = re.fullmatch(r"(\d+):(\d+)", a.port or "")
+    if not m or not (1024 <= int(m.group(1)) <= 65535) or not (1 <= int(m.group(2)) <= 65535):
+        sys.exit("--port must be HOST:CONTAINER with HOST 1024-65535 (rootless)")
+    port = (int(m.group(1)), int(m.group(2)))
+    loosen = {}
+    for item in a.loosen or []:
+        svc, _, opts = item.partition(":")
+        if svc not in svcs:
+            sys.exit(f"--loosen: no service '{svc}'")
+        loosen[svc] = parse_loosen(opts)
+    egress = set(filter(None, (a.egress or "").split(",")))
+    pod = []
+    if a.pod:
+        pod = list(svcs) if a.pod == "*" else list(dict.fromkeys(filter(None, a.pod.split(","))))
+        unknown = [p for p in pod if p not in svcs]
+        if unknown:
+            sys.exit(f"--pod: no service {', '.join(unknown)}; have: {', '.join(svcs)}")
+        if len(pod) < 2:
+            sys.exit("--pod needs at least two services (a pod of one adds nothing)")
+    out = os.path.realpath(os.path.join(a.catalog, a.id))
+    if os.path.exists(out):
+        sys.exit(f"{out} exists; remove it or pick another --id")
+
+    multi = len(svcs) > 1
+    files = {}
+    arches_all = None
+    for s in svcs.values():
+        s["image"], arches = resolve_image(s["image"])
+        arches_all = arches if arches_all is None else [x for x in arches_all if x in arches]
+
+    # Secrets: one per distinct compose value, so equal values (a password and its copy) stay equal.
+    by_value, secret_list, shared = {}, [], []
+    for name, s in svcs.items():
+        s["_secrets"] = {}
+        for k, v in s["env"].items():
+            if not is_secret(k, v):
+                continue
+            key = v if v else f"{name}/{k}"
+            if key in by_value:
+                s["_secrets"][k] = f"{a.id}_{by_value[key]}"
+                shared.append(f"{name}.{k} -> {by_value[key]}")
+                continue
+            sname = re.sub(r"[^a-z0-9_]", "_", k.lower())
+            if sname in secret_list:
+                sname = re.sub(r"[^a-z0-9_]", "_", f"{name}_{k.lower()}")
+            by_value[key] = sname
+            secret_list.append(sname)
+            s["_secrets"][k] = f"{a.id}_{sname}"
+
+    nets_needed = set()
+    if pod:
+        outside = [n for n in svcs if n not in pod]
+        pod_front = any(p == main_svc or p in egress for p in pod)
+        pod_nets = [f"{a.id}.network"] if pod_front else []
+        if outside or not pod_front:
+            pod_nets.append(f"{a.id}-int.network:" + ",".join(f"alias={p}" for p in pod))
+        nets_needed.update(n.split(":")[0] for n in pod_nets)
+        if pod_front:
+            gained = [p for p in pod if p != main_svc and p not in egress]
+            if gained:
+                warn(f"pod {a.id}: {', '.join(gained)} get the pod's route out because members share one "
+                     f"namespace (no Internal=true isolation); keep databases out of --pod")
+        files[f"{a.id}.pod"] = render_pod(a.id, pod, pod_nets, port[1] if main_svc in pod else None)
+    loosened = []
+    main_mem = BASE["mem"]
+    for name, s in svcs.items():
+        prof = {**BASE, **loosen.get(name, {})}
+        if s["user"] and "user" not in loosen.get(name, {}):
+            prof["user"] = s["user"]
+        if name in loosen:
+            loosened.append(f"{name}: {loosen_text(prof)}")
+        is_main = name == main_svc
+        if is_main:
+            main_mem = prof["mem"]
+        front = is_main or name in egress
+        nets = [f"{a.id}.network"] if front else []
+        if multi:
+            nets.append(f"{a.id}-int.network:alias={name}")
+        if name not in pod:
+            nets_needed.update(n.split(":")[0] for n in nets)
+        volnames = {v[0]: f"{a.id}-{v[0]}.volume" for v in s["vols"]}
+        for vname in volnames.values():
+            files[vname] = f"[Volume]\nVolumeName={vname[:-7]}\n"
+        deps = ["__main__" if d == main_svc else d for d in s["deps"] if d in svcs]
+        unit = a.id if is_main else f"{a.id}-{name}"
+        files[f"{unit}.container"] = render_container(
+            a.id, s, prof, nets, s["_secrets"], volnames, deps, pod=a.id if name in pod else None,
+            main=is_main, port=port[1], multi=multi)
+    if f"{a.id}.network" in nets_needed:
+        files[f"{a.id}.network"] = f"[Network]\nNetworkName={a.id}\n"
+    if f"{a.id}-int.network" in nets_needed:
+        files[f"{a.id}-int.network"] = (f"[Network]\nNetworkName={a.id}-int\n"
+                                        "# no route out: databases and caches live here\nInternal=true\n")
+    health = "container" if svcs[main_svc]["health"] else "http"
+    files["app.yaml"] = draft_yaml(a.id, port, main_mem, arches_all or ["amd64"], secret_list, health, loosened)
+    files["README.md.tmpl"] = draft_readme(a.id, loosened, warnings)
+
+    os.makedirs(out)
+    for name, text in files.items():
+        dest = os.path.realpath(os.path.join(out, name))
+        if os.path.dirname(dest) != out:
+            sys.exit(f"refusing to write outside {out}: {name}")
+        with open(dest, "w") as f:
+            f.write(text)
+    print(f"Wrote {out}/: " + ", ".join(sorted(files)))
+    if shared:
+        print("\nThese env values were equal in the compose file, so they share one secret: " + "; ".join(shared))
+    print("\nHardening:")
+    for name in svcs:
+        print(f"  {name}: {loosen_text({**BASE, **loosen.get(name, {})})}")
+    print("  (anything not loosened is the strict baseline: user 65534, read-only rootfs, no capabilities)")
+    for w in warnings:
+        print("WARNING " + w)
+    print("\nNext: fill the TODOs in app.yaml and README.md.tmpl, add tests/install/values/<id>.json,"
+          " run npm run check (see docs/adding-an-app.md).")
+
+
+# ---------- probe ----------
+
+def sh(args, **kw):
+    return subprocess.run(args, capture_output=True, text=True, **kw)
+
+
+def probe_args(s, env, vol_map, extra_net, alias=None):
+    a = ["--network", extra_net] + (["--network-alias", alias] if alias else [])
+    for k, v in env.items():
+        a += ["-e", f"{k}={interp(v)}"]
+    for src, dst, ro in s["vols"]:
+        a += ["-v", f"{vol_map[src]}:{dst}:{'ro,' if ro else ''}U"]
+    if s["entry"]:
+        a += ["--entrypoint", json.dumps(s["entry"]) if len(s["entry"]) > 1 else s["entry"][0]]
+    return a
+
+
+def cmd_probe(a):
+    if a.image:
+        doc, a.service = image_doc(a.image)
+    elif a.compose and a.service:
+        doc = load_compose(a.compose)
+    else:
+        sys.exit("give --image, or --compose with --service")
+    if a.service not in doc["services"]:
+        sys.exit(f"no service '{a.service}'; have: {', '.join(doc['services'])}")
+    s = parse_service(doc, a.service)
+    if not s["image"]:
+        sys.exit("service has no image: (build: is not supported)")
+    run_id = uuid.uuid4().hex[:6]
+    net = f"new-app-probe-{run_id}"
+    names, vols = [], []
+    log = lambda m: print(m, flush=True)
+    log(f"pulling {s['image']}")
+    r = sh(["podman", "pull", "-q", s["image"]])
+    if r.returncode:
+        sys.exit("pull failed: " + r.stderr.strip())
+    img_user = sh(["podman", "image", "inspect", "--format", "{{.Config.User}}", s["image"]]).stdout.strip()
+    log(f"image default user: {img_user or 'root'}")
+    sh(["podman", "network", "create", net])
+
+    def make_vols(svc):
+        m = {}
+        for src, _, _ in svc["vols"]:
+            m[src] = f"{net}-{svc['name']}-{src}"
+            sh(["podman", "volume", "create", m[src]])
+            vols.append(m[src])
+        return m
+
+    try:
+        for dname in filter(None, (a.with_ or "").split(",")):
+            d = parse_service(doc, dname)
+            cname = f"{net}-{dname}"
+            log(f"starting dependency {dname} (not hardened, probe only)")
+            r = sh(["podman", "run", "-d", "--name", cname] + probe_args(d, d["env"], make_vols(d), net, dname) +
+                   [d["image"]] + d["cmd"])
+            if r.returncode:
+                sys.exit(f"dependency {dname} failed to start: {r.stderr.strip()}")
+            names.append(cname)
+        if a.with_:
+            time.sleep(a.dep_wait)
+        vol_map = make_vols(s)
+
+        def trial(prof):
+            cname = f"{net}-{s['name']}-t"
+            r = sh(["podman", "run", "-d", "--name", cname] + podman_flags(prof) +
+                   probe_args(s, s["env"], vol_map, net, s["name"]) + [s["image"]] + s["cmd"])
+            if r.returncode:
+                return False, r.stderr.strip()[-400:]
+            names.append(cname)
+            deadline, state = time.time() + a.wait, "running"
+            while time.time() < deadline:
+                state = sh(["podman", "inspect", "--format", "{{.State.Status}}", cname]).stdout.strip()
+                if state != "running":
+                    break
+                time.sleep(1)
+            ok, why = state == "running", ""
+            if ok:
+                hs = sh(["podman", "inspect", "--format", "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
+                         cname]).stdout.strip()
+                end = time.time() + a.wait
+                while hs == "starting" and time.time() < end:
+                    time.sleep(2)
+                    hs = sh(["podman", "inspect", "--format", "{{.State.Health.Status}}", cname]).stdout.strip()
+                if hs == "unhealthy" or hs == "starting":
+                    ok, why = False, f"health check: {hs}"
+            if not ok and not why:
+                code = sh(["podman", "inspect", "--format", "{{.State.ExitCode}}", cname]).stdout.strip()
+                logs = sh(["podman", "logs", "--tail", "3", cname])
+                why = f"exited {code}: " + " | ".join(logs.stderr.strip().splitlines()[-3:] or
+                                                    logs.stdout.strip().splitlines()[-3:])
+            sh(["podman", "rm", "-f", cname])
+            names.remove(cname)
+            return ok, why
+
+        user_img = img_user if img_user not in ROOTISH + ("65534", "nobody") else None
+        ladder = [("65534, read-only, /tmp", {"user": "65534", "ro": True, "tmp": ["/tmp"]}),
+                  ("65534, read-only, /tmp /run /var/tmp", {"user": "65534", "ro": True, "tmp": BIGTMP}),
+                  ("65534, writable rootfs", {"user": "65534", "ro": False, "tmp": ["/tmp"]})]
+        if user_img:
+            ladder += [(f"{user_img}, read-only, /tmp", {"user": None, "ro": True, "tmp": ["/tmp"]}),
+                       (f"{user_img}, read-only, /tmp /run /var/tmp", {"user": None, "ro": True, "tmp": BIGTMP}),
+                       (f"{user_img}, writable rootfs", {"user": None, "ro": False, "tmp": ["/tmp"]})]
+        ladder += [("root (maps to your own user on the host), read-only", {"user": "0", "ro": True, "tmp": BIGTMP}),
+                   ("root, writable rootfs", {"user": "0", "ro": False, "tmp": ["/tmp"]})]
+        trials = 0
+        found = None
+        for caps in ([], CAPS):
+            for label, p in ladder:
+                prof = {**BASE, **p, "caps": caps}
+                trials += 1
+                log(f"trial {trials}: {label}{' + all candidate caps' if caps else ', no caps'}")
+                ok, why = trial(prof)
+                log("   -> running" if ok else f"   -> failed: {why}")
+                if ok:
+                    found = prof
+                    break
+            if found:
+                break
+        if found and found["caps"]:
+            for c in list(found["caps"]):
+                trial_prof = {**found, "caps": [x for x in found["caps"] if x != c]}
+                trials += 1
+                log(f"trial {trials}: prune {c}")
+                ok, why = trial(trial_prof)
+                log("   -> still running, not needed" if ok else "   -> needed")
+                if ok:
+                    found = trial_prof
+        if not found:
+            log("\nNOTHING in the ladder kept it running. Either it needs more than this tool will grant"
+                " (privileged, devices, host network), or it is failing for a non-permission reason"
+                " (missing dependency, bad env). Read the failures above.")
+            return 1
+        log(f"\nLeast privilege found after {trials} trials: {loosen_text(found)}")
+        if found["user"] == "0":
+            log("  note: root inside the container is still your unprivileged user on the host (rootless).")
+        src = f"--image {a.image}" if a.image else f"--compose {a.compose}"
+        log(f"\n  tools/new-app gen --id ID {src} --port HOST:CONTAINER --loosen {a.service}:{loosen_text(found)}")
+        return 0
+    finally:
+        for n in names:
+            sh(["podman", "rm", "-f", n])
+        sh(["podman", "network", "rm", "-f", net])
+        for v in vols:
+            sh(["podman", "volume", "rm", "-f", v])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("gen")
+    g.add_argument("--id", required=True)
+    g.add_argument("--image")
+    g.add_argument("--compose")
+    g.add_argument("--main", help="the service users open (needed when the compose file has several)")
+    g.add_argument("--port", required=True, help="HOST:CONTAINER for the main service")
+    g.add_argument("--loosen", action="append", help="SERVICE:opts (from probe), repeatable")
+    g.add_argument("--egress", help="comma list of extra services that need internet access")
+    g.add_argument("--pod", nargs="?", const="*", metavar="SVC,SVC",
+                   help="group services (default: all) into one Pod that shares localhost")
+    g.add_argument("--catalog", default="catalog")
+    p = sub.add_parser("probe")
+    p.add_argument("--image")
+    p.add_argument("--compose")
+    p.add_argument("--service")
+    p.add_argument("--with", dest="with_", help="comma list of services it depends on (started plain)")
+    p.add_argument("--wait", type=int, default=15, help="seconds a trial must stay up")
+    p.add_argument("--dep-wait", type=int, default=10)
+    a = ap.parse_args()
+    sys.exit(cmd_probe(a) if a.cmd == "probe" else cmd_gen(a))
+
+
+if __name__ == "__main__":
+    main()

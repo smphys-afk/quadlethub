@@ -1,0 +1,26 @@
+services:
+  web:
+    image: example/notes:2.1.0
+    depends_on: [db]
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+      APP_TITLE: "My 100% notes"
+    volumes:
+      - data:/data
+      - ./config:/config
+    ports:
+      - "8080:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+  db:
+    image: postgres:17.2
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    cap_add: [SYS_ADMIN]
+volumes:
+  data: {}
+  pgdata: {}

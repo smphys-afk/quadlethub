@@ -1,0 +1,40 @@
+name: Request an app
+description: Ask for an app to be added to the QuadletHub catalog.
+title: "Request: "
+labels: [app-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every QuadletHub app runs rootless with a read-only filesystem and no capabilities.
+        Apps that need privileged mode, host networking or devices may not be possible; say so if you know.
+  - type: input
+    id: name
+    attributes:
+      label: App name
+      placeholder: Jellyfin
+    validations:
+      required: true
+  - type: input
+    id: upstream
+    attributes:
+      label: Upstream URL
+      description: The project's home page or source repository.
+      placeholder: https://github.com/org/app
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: Container image
+      description: The official image, with a version tag if you know one.
+      placeholder: docker.io/org/app:1.2.3
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What you would use it for, and anything special it needs (GPU, a media folder, HTTPS for logins).
+    validations:
+      required: true

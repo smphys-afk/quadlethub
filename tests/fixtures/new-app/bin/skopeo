@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Fake skopeo for new-app tests: every image is a manifest list with amd64 and arm64.
+echo "skopeo $*" >> "${STUB_LOG:-/dev/null}"
+[ "$1 $2" = "inspect --raw" ] || exit 2
+printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:%064d","platform":{"architecture":"amd64","os":"linux"}},{"digest":"sha256:%064d","platform":{"architecture":"%s","os":"linux"}}]}' 1 2 "${STUB_ARCH2:-arm64}"
