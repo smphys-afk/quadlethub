@@ -52,6 +52,13 @@ say "Waiting for cloud-init (installs Podman)"
 vm 'cloud-init status --wait >/dev/null; cloud-init status' | grep -q 'status: done' ||
   { echo "cloud-init failed:" >&2; vm 'sudo cat /var/log/cloud-init-output.log 2>/dev/null | tail -30; cloud-init status --long' >&2 || true; exit 1; }
 
+# The first ssh login above started this user's systemd while cloud-init was still installing, before
+# dbus-user-session existed, so it has no D-Bus: Podman's health checks (systemd timers over D-Bus) never
+# run. Restart it, as the re-login the guide asks users for would.
+# shellcheck disable=SC2016 # expanded inside the VM
+vm 'sudo systemctl restart "user@$(id -u).service" && sleep 2 && test -S "/run/user/$(id -u)/bus"' ||
+  { echo "the user's systemd has no D-Bus socket after the restart" >&2; exit 1; }
+
 avx=$(vm 'grep -wc avx /proc/cpuinfo || true')
 say "AVX flags in the VM: $avx"
 [ "$avx" = 0 ] || { echo "the VM CPU has AVX; this test would prove nothing" >&2; exit 1; }

@@ -5,6 +5,8 @@ users:
   - name: qh
     shell: /bin/bash
     lock_passwd: true
+    # Throwaway test VM: the harness restarts this user's systemd after the install (see run-in-vm.sh).
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
     ssh_authorized_keys:
       - __SSH_KEY__
 package_update: true
