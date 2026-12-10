@@ -331,7 +331,7 @@ def resolve_image(image):
     return f"{ref}@sha256:{digest}", [a for a in ("amd64", "arm64") if a in arches]
 
 
-def draft_yaml(app, port, mem, arches, secret_list, health, loosened):
+def draft_yaml(app, port, mem, arches, secret_list, health, loosened, dumps=(), skip=()):
     lines = [
         f"id: {app}",
         "name: TODO",
@@ -349,7 +349,14 @@ def draft_yaml(app, port, mem, arches, secret_list, health, loosened):
         "secrets:" + ("" if secret_list else " []"),
     ]
     lines += [f"  - {{name: {n}, generate: 48}}" for n in secret_list]
-    lines += ["fields: []", "members: []", "files: []", "hidden: true  # set false after review and a green CI run"]
+    lines += ["fields: []", "members: []", "files: []"]
+    if dumps:
+        # Nightly backups dump each database (its raw files are not a safe copy while it runs) and skip its volume.
+        lines += ["backup:", "  dumps:"]
+        lines += [f'    - {{file: {c}.pgdump, container: {c}, command: "pg_dump -U {u} -Fc {d}"}}' for c, u, d in dumps]
+        if skip:
+            lines.append(f"  skip: [{', '.join(skip)}]")
+    lines.append("hidden: true  # set false after review and a green CI run")
     if loosened:
         lines.insert(0, "# Loosened by probe (explain each in README.md.tmpl): " + "; ".join(loosened))
     return "\n".join(lines) + "\n"
@@ -364,7 +371,7 @@ def draft_readme(app, loosened, warns):
         if "{{" in line or "}}" in line:
             sys.exit(f"README.md.tmpl: refusing text with template tags: {line!r}")
     head = [f"# {app}", "",
-            "Open {{#traefik}}https://{{subdomain}}.{{domain}}.duckdns.org{{/traefik}}"
+            "Open {{#traefik}}https://{{subdomain}}.{{base_domain}}{{/traefik}}"
             "{{^traefik}}http://<this machine>:{{port}}{{/traefik}}.", "",
             "TODO: first login, where the data lives, what to back up.", "",
             "## Hardening", "",
@@ -458,6 +465,7 @@ def cmd_gen(a):
         files[f"{a.id}.pod"] = render_pod(a.id, pod, pod_nets, port[1] if main_svc in pod else None)
     loosened = []
     main_mem = BASE["mem"]
+    dumps, skip = [], []
     for name, s in svcs.items():
         prof = {**BASE, **loosen.get(name, {})}
         if s["user"] and "user" not in loosen.get(name, {}):
@@ -478,6 +486,11 @@ def cmd_gen(a):
             files[vname] = f"[Volume]\nVolumeName={vname[:-7]}\n"
         deps = ["__main__" if d == main_svc else d for d in s["deps"] if d in svcs]
         unit = a.id if is_main else f"{a.id}-{name}"
+        if re.search(r"(^|/)postgres[:@]", s["image"]):
+            env = {k: v for k, v in s["env"].items() if k not in s["_secrets"]}
+            user = env.get("POSTGRES_USER") or "postgres"
+            dumps.append((unit, user, env.get("POSTGRES_DB") or user))
+            skip += [v[:-7] for v in volnames.values()]
         files[f"{unit}.container"] = render_container(
             a.id, s, prof, nets, s["_secrets"], volnames, deps, pod=a.id if name in pod else None,
             main=is_main, port=port[1], multi=multi)
@@ -487,7 +500,7 @@ def cmd_gen(a):
         files[f"{a.id}-int.network"] = (f"[Network]\nNetworkName={a.id}-int\n"
                                         "# no route out: databases and caches live here\nInternal=true\n")
     health = "container" if svcs[main_svc]["health"] else "http"
-    files["app.yaml"] = draft_yaml(a.id, port, main_mem, arches_all or ["amd64"], secret_list, health, loosened)
+    files["app.yaml"] = draft_yaml(a.id, port, main_mem, arches_all or ["amd64"], secret_list, health, loosened, dumps, skip)
     files["README.md.tmpl"] = draft_readme(a.id, loosened, warnings)
 
     os.makedirs(out)

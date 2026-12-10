@@ -150,6 +150,9 @@ class Gen(unittest.TestCase):
         self.assertNotIn("postgres_password", y)
         self.assertIn("health: container", y)
         self.assertIn("hidden: true", y)
+        # Postgres gets a dump in the nightly backup (raw database files are not a safe copy); its volume is skipped.
+        self.assertRegex(y, r"- \{file: notes-db\.pgdump, container: notes-db, command: \"pg_dump -U \S+ -Fc \S+\"\}")
+        self.assertIn("skip: [notes-pgdata]", y)
 
     def test_readme_lists_loosened(self):
         t = self.read("README.md.tmpl")
