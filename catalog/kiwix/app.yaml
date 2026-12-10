@@ -1,0 +1,19 @@
+id: kiwix
+name: Kiwix
+description: Wikipedia and other reference works, offline, from ZIM files you download once.
+category: Productivity
+upstream: https://github.com/kiwix/kiwix-tools
+arch: [amd64, arm64]
+service: kiwix
+port: {host: 8180, container: 8080, path: /}
+extra_ports: []
+mem: 512m
+min_ram_mb: 128
+requires_https: false
+health: http
+secrets: []
+fields:
+  - {id: zim_path, label: ZIM folder, type: path, required: true, help: "the folder with your .zim files, e.g. /home/you/zim; at least one file before you install; mounted read-only"}
+members: []
+files: []
+hidden: true

@@ -1,0 +1,2 @@
+{"tz":"UTC","port":8180,"mem":"512m","subdomain":"wiki","domain":"test","zim_path":"/tmp/qh-zim",
+ "test_files":[{"path":"/tmp/qh-zim/small.zim","url":"https://raw.githubusercontent.com/openzim/zim-testing-suite/2edf72096208e60c82b6ebbe313baa552cc6af52/data/nons/small.zim","sha256":"a4f516011116090ce96cff0767e3c9cfd74a00552b932038a5c5050fbf13db6b"}]}

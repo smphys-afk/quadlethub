@@ -1,0 +1,37 @@
+# Kiwix: offline Wikipedia (and any other ZIM file: Wiktionary, Stack Exchange, Gutenberg, ...).
+# Read-only: no accounts, nothing to log in to.
+[Unit]
+Description=Kiwix (QuadletHub)
+
+[Container]
+Image=ghcr.io/kiwix/kiwix-serve:3.8.2@sha256:e478554a9920412eeb5ce1d73f24e4b28445ebed233187cdd03c623c32be46a5
+ContainerName=kiwix
+Network=kiwix.network
+{{^traefik}}
+PublishPort={{port}}:8080
+{{/traefik}}
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+# Your ZIM files, READ-ONLY, never :U (files must be readable by everyone). /data is also the image's
+# working directory. "z" lets SELinux (Fedora, RHEL) allow the read; elsewhere it does nothing.
+Volume={{zim_path}}:/data:ro,z
+# Every *.zim in the folder: the image's start.sh runs "kiwix-serve --port=8080 $@" unquoted in /data,
+# so the shell expands this pattern to the files present at start. A new ZIM needs a restart.
+Exec=*.zim
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/
+HealthInterval=30s
+HealthStartPeriod=60s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

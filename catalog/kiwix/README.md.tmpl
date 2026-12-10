@@ -1,0 +1,36 @@
+# Kiwix
+
+Your offline library answers at {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+It serves every `.zim` file in `{{zim_path}}`, which it can read but never change.
+
+## Before you install: at least one ZIM
+
+Without a ZIM file Kiwix has nothing to serve and keeps restarting. Pick files at
+https://library.kiwix.org (or https://download.kiwix.org/zim/), for example:
+
+    cd "{{zim_path}}"
+    wget -c https://download.kiwix.org/zim/wikipedia/<file>.zim
+
+`wget -c` resumes a broken download. Names ending in `nopic` have no pictures and are much smaller;
+`maxi` is everything. Files must be readable by everyone: `chmod 0644 "{{zim_path}}"/*.zim`.
+
+## Adding ZIMs
+
+Put the new file in `{{zim_path}}`, then `systemctl --user restart kiwix`: the list of files is read at
+start. Delete an old ZIM once the new one is in place.
+
+## Why these settings
+
+- Strict baseline, nothing loosened: user 65534, read-only filesystem, no capabilities.
+- Your ZIMs are mounted read-only. The `z` option lets SELinux (Fedora, RHEL) allow the read: it labels
+  the folder for containers once. Pick the ZIM folder itself, **never your whole home folder**.
+- {{#traefik}}Its network has no route out; Traefik is the only way in.{{/traefik}}{{^traefik}}It makes no calls to the internet.{{/traefik}}
+- Search in very large ZIMs (full Wikipedia) uses more memory; raise the memory limit if it stops.
+
+## Data and backup
+
+Nothing to back up: ZIMs can be downloaded again.
+
+## Remove
+
+    ./setup.sh --uninstall --purge   # your ZIM files are never touched

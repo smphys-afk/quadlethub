@@ -1,0 +1,6 @@
+[Network]
+NetworkName=kiwix
+{{#traefik}}
+# No route out: kiwix-serve only reads local ZIM files. Traefik joins this network and is the only way in.
+Internal=true
+{{/traefik}}
