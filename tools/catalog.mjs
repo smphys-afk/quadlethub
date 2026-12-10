@@ -106,6 +106,8 @@ export function validateApp(app, all) {
       if (/^ReadOnly=true$/.test(line) || /^# ReadOnly off:/.test(line)) ro = true;
       if (line === "DropCapability=ALL") drop = true;
       if (line === "NoNewPrivileges=true") nnp = true;
+      if (/^SecurityLabelDisable=true$/.test(line) || /^PodmanArgs=.*label[=:]disable/.test(line)) errors.push(`${file}: SELinux must stay on (no SecurityLabelDisable / label=disable)`);
+      if (/^PodmanArgs=.*--privileged/.test(line)) errors.push(`${file}: --privileged is not allowed`);
     }
     if (!ro) errors.push(`${file}: needs ReadOnly=true (or a '# ReadOnly off: <why>' comment)`);
     errors.push(...secretMountErrors(file, text));
@@ -119,6 +121,24 @@ export function validateApp(app, all) {
     for (const p of hostPorts(app)) if (hostPorts(other).includes(p)) errors.push(`port ${p} used by ${other.id}`);
   }
   return errors;
+}
+
+// What the "Why QuadletHub" page says about hardening, counted from the unit templates (never typed by hand).
+export function securityFacts(apps) {
+  const f = { apps: apps.length, containers: 0, readOnly: 0, readOnlyOff: [], dropAll: 0, noNewPrivileges: 0, addedCaps: [] };
+  for (const app of apps) {
+    for (const [file, text] of Object.entries(app.templates ?? {})) {
+      if (!file.endsWith(".container")) continue;
+      const lines = Array.from(linesWithBlocks(text), (l) => l.line);
+      f.containers++;
+      if (lines.includes("ReadOnly=true")) f.readOnly++;
+      else if (lines.some((l) => l.startsWith("# ReadOnly off:"))) f.readOnlyOff.push({ app: app.id, file });
+      if (lines.includes("DropCapability=ALL")) f.dropAll++;
+      if (lines.includes("NoNewPrivileges=true")) f.noNewPrivileges++;
+      for (const l of lines) for (const cap of /^AddCapability=(.*)$/.exec(l)?.[1].split(/\s+/).filter(Boolean) ?? []) f.addedCaps.push({ app: app.id, cap });
+    }
+  }
+  return f;
 }
 
 export function buildCatalogJson(apps, { includeHidden = false } = {}) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadCatalog, validateApp, buildCatalogJson } from "../../tools/catalog.mjs";
+import { loadCatalog, validateApp, buildCatalogJson, securityFacts } from "../../tools/catalog.mjs";
 
 const FIX = new URL("../fixtures/catalog", import.meta.url).pathname;
 
@@ -37,6 +37,9 @@ const cases = [
   ["bad category", edit("app.yaml", "category: Infrastructure", "category: Stuff"), /category/],
   ["unknown key", edit("app.yaml", "hidden: true", "hidden: true\ncolour: red"), /unknown key 'colour'/],
   // crun cannot create a secret's mount point in a read-only rootfs (seen with crun 1.31).
+  ["SELinux off by key", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nSecurityLabelDisable=true"), /SELinux must stay on/],
+  ["SELinux off by PodmanArgs", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--security-opt label=disable"), /SELinux must stay on/],
+  ["privileged", edit("hello.container", "ReadOnly=true", "ReadOnly=true\nPodmanArgs=--privileged"), /--privileged is not allowed/],
   ["file secret on read-only rootfs", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin"), /hello_admin.*\/run\/secrets.*Tmpfs=\/run\/secrets/],
   ["file secret with absolute target", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Secret=hello_admin,target=/etc/hello/key"), /\/etc\/hello.*Tmpfs=\/etc\/hello/],
   ["file secret under a read-only volume", edit("hello.container", "Secret=hello_admin,type=env,target=HELLO_ADMIN", "Volume=hello-conf.volume:/conf:ro\nSecret=hello_admin,target=/conf/key"), /\/conf/],
@@ -115,4 +118,22 @@ test("rejects: unknown secret charset", async () => {
   const { dir, errors } = await mutated(edit("app.yaml", /generate: 48\}/, "generate: 48, charset: base99}"));
   await rm(dir, { recursive: true });
   assert.ok(errors.some((e) => /charset/.test(e)), JSON.stringify(errors));
+});
+
+const REAL = new URL("../../catalog", import.meta.url).pathname;
+test("securityFacts on the real catalog", async () => {
+  const f = securityFacts(await loadCatalog(REAL));
+  assert.equal(f.apps, 22);
+  assert.equal(f.containers, 37);
+  assert.equal(f.dropAll, 37);
+  assert.equal(f.noNewPrivileges, 37);
+  assert.equal(f.readOnly + f.readOnlyOff.length, 37);
+  assert.deepEqual(f.addedCaps, [{ app: "adguard-home", cap: "NET_BIND_SERVICE" }]);
+});
+test("securityFacts reports ReadOnly off, does not count it", async () => {
+  const { dir, apps } = await mutated(edit("hello.container", "ReadOnly=true\n", "# ReadOnly off: needs to write\n"));
+  await rm(dir, { recursive: true });
+  const f = securityFacts(apps);
+  assert.equal(f.readOnly, 0);
+  assert.deepEqual(f.readOnlyOff, [{ app: "hello", file: "hello.container" }]);
 });
