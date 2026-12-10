@@ -45,7 +45,8 @@ tools/new-app gen --id app --compose compose.yml --main app --port 8094:3000 --l
   loosened setting.
 - Template variables every app has: `tz`, `mem`, `port`, `traefik`, `subdomain`, `domain`, `https_port`,
   and `public_url` (behind Traefik: the exact `https://...` address the browser shows, without `:443`;
-  empty otherwise). Use `public_url` for settings that passkeys or links depend on.
+  empty otherwise), and `public_host` (the same without `https://`, as browsers send it in the Host header).
+  Use `public_url` for settings that passkeys or links depend on.
 - `tests/install/values/<id>.json`: the form values CI installs the app with, for example
   `{"tz":"UTC","port":8094,"mem":"512m"}`.
 - Keep `hidden: true` until CI is green.

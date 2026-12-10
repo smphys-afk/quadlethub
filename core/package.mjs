@@ -39,6 +39,7 @@ function collect(app, values) {
   }
   // The exact origin the browser will show (no ":443"), for apps that bind passkeys or links to it.
   vars.public_url = vars.traefik ? httpsUrl(vars) : "";
+  vars.public_host = vars.public_url.replace(/^https:\/\//, "");
   return vars;
 }
 

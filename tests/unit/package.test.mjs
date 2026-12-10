@@ -78,3 +78,11 @@ test("public_url: the exact browser origin for apps that must know it (passkeys,
   assert.equal(buildPackage(app, { ...t, https_port: "443" }, SETUP)["hello/README.md"], "U=https://hi.myhome.duckdns.org");
   assert.equal(buildPackage(app, base, SETUP)["hello/README.md"], "U=");
 });
+
+test("public_host: the Host header the browser sends behind Traefik (no :443)", () => {
+  const app = { ...hello, templates: { ...hello.templates, "README.md.tmpl": "H={{public_host}}" } };
+  const t = { ...base, traefik: true, subdomain: "hi", domain: "myhome" };
+  assert.equal(buildPackage(app, t, SETUP)["hello/README.md"], "H=hi.myhome.duckdns.org:8443");
+  assert.equal(buildPackage(app, { ...t, https_port: "443" }, SETUP)["hello/README.md"], "H=hi.myhome.duckdns.org");
+  assert.equal(buildPackage(app, base, SETUP)["hello/README.md"], "H=");
+});
