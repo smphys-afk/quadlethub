@@ -35,6 +35,7 @@ test("traefik mode: no port, drop-in, route, https URL", () => {
   const route = f["hello/traefik/dynamic/hello.yml"];
   assert.match(route, /Host\(`hi\.myhome\.duckdns\.org`\)/);
   assert.match(route, /certResolver: duckdns/);
+  assert.match(route, /domains:\n\s+- main: "\*\.myhome\.duckdns\.org"/);
   assert.match(route, /url: http:\/\/hello:8080/);
   assert.equal(env(f, "QH_URL"), "'https://hi.myhome.duckdns.org:8443'");
   assert.equal(env(f, "QH_TRAEFIK"), "'1'");
@@ -178,6 +179,8 @@ test("own domain: app route, URL and base_domain use it, with the Cloudflare res
   const route = f["hello/traefik/dynamic/hello.yml"];
   assert.match(route, /Host\(`hi\.home\.example\.com`\)/);
   assert.match(route, /certResolver: cloudflare/);
+  // The wildcard, never the app's own name: one certificate for all apps, app names stay out of public CT logs.
+  assert.match(route, /domains:\n\s+- main: "\*\.home\.example\.com"/);
   assert.equal(env(f, "QH_URL"), "'https://hi.home.example.com:8443'");
   assert.equal(env(f, "QH_HOSTNAME"), "'hi.home.example.com'");
 });

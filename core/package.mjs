@@ -65,7 +65,9 @@ function httpsUrl(vars) {
 }
 
 function route(app, vars) {
-  const tls = vars.acme ? `\n        certResolver: ${vars.dns_provider}` : " {}";
+  // Ask for the wildcard, not the app's own name: Traefik then keeps one certificate for every app (the entry
+  // point's domains do not apply to a router with its own tls), and app names stay out of public CT logs.
+  const tls = vars.acme ? `\n        certResolver: ${vars.dns_provider}\n        domains:\n          - main: "*.${vars.base_domain}"` : " {}";
   // The app itself, then each checked pod member with a web page of its own (same pod, its own port).
   const entries = [{ name: app.id, host: hostname(vars), port: app.port.container },
     ...(app.members ?? []).filter((m) => m.port && vars[m.id])
