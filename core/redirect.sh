@@ -8,7 +8,10 @@
 #   sudo bash redirect.sh --iface eth0        # only traffic arriving on eth0 (a LAN interface)
 #   sudo bash redirect.sh --dns               # also 53 -> AdGuard Home's DNS port
 #   sudo bash redirect.sh --user NAME         # whose QuadletHub install (default: the one running sudo)
+#   sudo bash redirect.sh --no-dns            # a rerun keeps DNS and the interface from before; this drops DNS
 #   sudo bash redirect.sh --remove            # undo
+#
+# QH_ETC, QH_HOME, QH_SYSNET and QH_FAKE_UID exist only for its tests (sudo clears them anyway).
 #
 # Only traffic arriving from other machines is redirected, not this machine's own: on the server
 # itself, keep using the :8443 address (and AdGuard's own port).
@@ -21,11 +24,12 @@ conf="$etc/quadlethub/redirect.nft"
 die() { echo "redirect.sh: $1" >&2; exit "${2:-2}"; }
 
 [ "${QH_FAKE_UID:-$(id -u)}" = 0 ] || die "this changes the firewall: run it with sudo" 1
-iface="" dns=0 remove=0 user=${SUDO_USER:-}
+iface="" dns="" remove=0 user=${SUDO_USER:-}
 while [ $# -gt 0 ]; do
   case "$1" in
     --iface) iface="${2:?--iface needs a name}"; shift 2 ;;
     --dns) dns=1; shift ;;
+    --no-dns) dns=0; shift ;;
     --user) user="${2:?--user needs a name}"; shift 2 ;;
     --remove) remove=1; shift ;;
     *) die "unknown option $1 (see the top of this file)" ;;
@@ -36,9 +40,18 @@ if [ "$remove" = 1 ]; then
   systemctl disable --now quadlethub-redirect.service 2>/dev/null || true
   rm -f "$unit" "$conf"
   systemctl daemon-reload
-  echo "Removed: the redirect is gone."
+  echo "Removed: the redirect is gone. If you ticked Clean addresses, download the Traefik entry and"
+  echo "your apps again with it unticked (their addresses go back to :8443)."
   exit 0
 fi
+
+# A rerun keeps what the last run set up (DNS for the whole LAN, the interface) unless told otherwise.
+if [ -f "$conf" ]; then
+  if [ -z "$dns" ] && grep -q 'dport 53 ' "$conf"; then dns=kept; fi
+  old_iface=$(sed -n 's/.*iifname "\([^"]*\)".*/\1/p' "$conf" | head -1)
+  if [ -z "$iface" ] && [ -n "$old_iface" ]; then iface=$old_iface; echo "NOTE: kept --iface $iface from before."; fi
+fi
+dns=${dns:-0}
 
 home=${QH_HOME:-}
 if [ -z "$home" ]; then
@@ -58,13 +71,25 @@ elif [ "$dns" = 0 ]; then
   die "no Traefik in $units: install the Traefik entry first (or use --dns for AdGuard Home only)"
 fi
 dnsport=""
+a="$units/adguard-home/adguard-home.container"
+if [ "$dns" = kept ]; then
+  if [ -f "$a" ]; then dns=1; echo "NOTE: kept the DNS redirect from before (drop it with --no-dns)."
+  else dns=0; echo "NOTE: AdGuard Home is gone, so the DNS redirect from before is dropped."; fi
+fi
 if [ "$dns" = 1 ]; then
-  a="$units/adguard-home/adguard-home.container"
   [ -f "$a" ] || die "--dns: AdGuard Home is not installed in $units"
   dnsport=$(sed -n 's/^PublishPort=\(.*:\)\{0,1\}\([0-9]\{1,5\}\):1053\/udp$/\2/p' "$a" | head -1)
   [ -n "$dnsport" ] || die "--dns: could not read AdGuard Home's DNS port from $a"
 fi
+[ -n "$https" ] || [ -n "$dnsport" ] || die "nothing to redirect: neither Traefik nor AdGuard Home is installed (to undo, use --remove)"
 command -v nft >/dev/null || die "nft not found: install the 'nftables' package"
+# Something else already answering on these ports stops getting outside traffic once they are redirected.
+taken=$(ss -ltnuHp 2>/dev/null | awk -v want=" 80 443 ${dnsport:+53 }" '{ n = split($5, a, ":"); p = a[n]
+  if (index(want, " " p " ") && $0 !~ /rootlessport|pasta|conmon/) print "  port " p ": " $0 }' || true)
+if [ -n "$taken" ]; then
+  echo "NOTE: these already listen on a port that will be redirected; they stop getting traffic from other machines:"
+  echo "$taken"
+fi
 match=""
 if [ -n "$iface" ]; then
   [ -d "$sysnet/$iface" ] || die "no interface called $iface (see: ls /sys/class/net)"
@@ -96,15 +121,17 @@ install -m 0644 "$tmp" "$conf"
 cat > "$unit" <<'UNIT'
 [Unit]
 Description=QuadletHub: redirect 80/443 (and 53) to the rootless containers' high ports
-After=network-pre.target
+After=network-pre.target nftables.service
 Wants=network-pre.target
+# nftables.service's "flush ruleset" (restart/reload) wipes every table: load ours again after it.
+PartOf=nftables.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f /etc/quadlethub/redirect.nft
-ExecStop=/usr/sbin/nft delete table ip quadlethub
-ExecStop=/usr/sbin/nft delete table ip6 quadlethub
+ExecStop=-/usr/sbin/nft delete table ip quadlethub
+ExecStop=-/usr/sbin/nft delete table ip6 quadlethub
 
 [Install]
 WantedBy=multi-user.target

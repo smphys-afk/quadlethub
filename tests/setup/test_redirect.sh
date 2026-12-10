@@ -8,7 +8,7 @@ fails=0; passed=0
 
 new_case() {   # a user who installed Traefik (ports $1/$2, default 8000/8443); optional AdGuard
   T=$(mktemp -d); export STUB_LOG="$T/log" QH_ETC="$T/etc" QH_HOME="$T/home" QH_SYSNET="$T/sysnet" QH_FAKE_UID=0
-  unset STUB_NFT_CHECK_FAIL; : > "$STUB_LOG"; mkdir -p "$QH_ETC/systemd/system" "$QH_SYSNET/eth9"
+  unset STUB_NFT_CHECK_FAIL STUB_SS; : > "$STUB_LOG"; mkdir -p "$QH_ETC/systemd/system" "$QH_SYSNET/eth9"
   local u="$QH_HOME/.config/containers/systemd"
   mkdir -p "$u/traefik"
   printf '[Container]\nPublishPort=%s:8000\nPublishPort=%s:8443\n' "${1:-8000}" "${2:-8443}" > "$u/traefik/traefik.container"
@@ -46,6 +46,24 @@ test_check_fails_installs_nothing() { new_case; export STUB_NFT_CHECK_FAIL=1; rc
   ok check-fail '[ "$rc" = 2 ] && [ ! -e "$(R)" ] && [ ! -e "$(UNIT)" ] && ! grep -q "systemctl" "$STUB_LOG"'; }
 test_remove() { new_case; run >/dev/null; : > "$STUB_LOG"; rc=$(run --remove)
   ok remove '[ "$rc" = 0 ] && [ ! -e "$(R)" ] && [ ! -e "$(UNIT)" ] && grep -q "systemctl disable --now quadlethub-redirect.service" "$STUB_LOG"'; }
+
+# Review fixes: a rerun keeps what an earlier run set up (DNS for the whole LAN, the interface).
+test_rerun_keeps_dns() { new_case; add_adguard; run --dns >/dev/null; rc=$(run)
+  ok rerun-keeps-dns '[ "$rc" = 0 ] && grep -q "th dport 53 redirect to :1053" "$(R)" && grep -q "kept" "$T/out"'
+  rc=$(run --no-dns); ok no-dns-drops '[ "$rc" = 0 ] && ! grep -q "dport 53" "$(R)"'; }
+test_rerun_after_adguard_removed() { new_case; add_adguard; run --dns >/dev/null; rm -rf "$QH_HOME/.config/containers/systemd/adguard-home"; rc=$(run)
+  ok kept-dns-dropped '[ "$rc" = 0 ] && ! grep -q "dport 53" "$(R)" && grep -q "AdGuard Home is gone" "$T/out"'; }
+test_nothing_left_to_redirect() { new_case; add_adguard; run --dns >/dev/null; rm -rf "$QH_HOME/.config/containers/systemd/"{adguard-home,traefik}; rc=$(run)
+  ok nothing-left '[ "$rc" = 2 ] && grep -q "nothing to redirect" "$T/err"'; }
+test_rerun_keeps_iface() { new_case; run --iface eth9 >/dev/null; rc=$(run)
+  ok rerun-keeps-iface '[ "$rc" = 0 ] && grep -q "iifname \"eth9\"" "$(R)"'; }
+test_unit_survives_nftables_restart() { new_case; rc=$(run)
+  ok stop-tolerant 'grep -q "^ExecStop=-/usr/sbin/nft delete table ip quadlethub" "$(UNIT)" && grep -q "^ExecStop=-/usr/sbin/nft delete table ip6 quadlethub" "$(UNIT)"'
+  ok follows-nftables 'grep -q "^PartOf=nftables.service" "$(UNIT)" && grep -q "^After=.*nftables.service" "$(UNIT)"'; }
+test_warns_existing_listener() { new_case; export STUB_SS='tcp LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("nginx",pid=9,fd=6))'; rc=$(run)
+  ok warn-listener '[ "$rc" = 0 ] && grep -q "nginx.*443\|443.*nginx" "$T/out"'; }
+test_remove_says_untick() { new_case; run >/dev/null; rc=$(run --remove)
+  ok remove-untick '[ "$rc" = 0 ] && grep -qi "untick" "$T/out"'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "redirect.sh tests: $passed passed, $fails failed"

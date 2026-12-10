@@ -84,12 +84,16 @@ never does it for you.
    ```
 
    It checks the rules before installing anything, keeps them in their own firewall table
-   (`quadlethub`) and a small service that loads them at boot. Undo: `sudo bash redirect.sh --remove`.
+   (`quadlethub`) and a small service that loads them at boot (and again after the `nftables` service
+   reloads). Running it again later keeps what an earlier run set up (`--dns`, `--iface`). If something
+   else on this machine already answers on 80 or 443 (a web server), it says so: that service stops
+   getting traffic from other machines. Undo: `sudo bash redirect.sh --remove`, then download the Traefik
+   entry and your apps again with **Clean addresses** unticked.
 2. Your firewall now sees the **high** ports, not 80 and 443. If it blocks incoming ports, allow 8000 and
    8443 (the script prints the exact `ufw` or `firewalld` line).
 3. Download the Traefik entry again with **Clean addresses** ticked and run its `./setup.sh` (plain-HTTP
    visits then redirect to `https://…` without a port). On each app's page, tick **Clean addresses** too;
-   the form remembers it.
+   the form remembers it (in this browser, so untick it for a second server without the redirect).
 
 Check from another machine: `https://<app>.myhome.duckdns.org` opens. Two things to know:
 
