@@ -5,6 +5,7 @@ import { formModel, collectValues, visibleIn } from '../../../core/form.mjs';
 // @ts-expect-error plain JS module shared with Node
 import { buildPackage, buildZip } from '../../../core/package.mjs';
 import setupSh from '../../../core/setup.sh?raw';
+import { vpsFiles } from '../lib/vps-files';
 
 const SAVED_KEY = 'quadlethub-saved';
 
@@ -81,7 +82,7 @@ function init(form: HTMLFormElement) {
       return null;
     }
     try {
-      files = buildPackage(app, values, setupSh);
+      files = buildPackage(app, values, setupSh, vpsFiles);
     } catch (e) {
       (document.getElementById('form-status') as HTMLElement).textContent = (e as Error).message;
       return null;

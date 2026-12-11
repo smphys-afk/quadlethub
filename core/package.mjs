@@ -2,6 +2,8 @@
 import { render, RenderError, validateValue } from "./render.mjs";
 
 const UNIT = /\.(container|network|volume|pod|kube|build|image)$/;
+// What a VPS entry's zip carries besides its own files: the one-time root step and what it installs.
+export const VPS_FILES = ["vps-prep.sh", "redirect.sh", "vps/fail2ban-pangolin-filter.conf", "vps/fail2ban-pangolin-jail.conf"];
 
 // The fields every app's form has, before the app's own fields and members.
 export function commonFields(app, traefik) {
@@ -41,6 +43,7 @@ function collect(app, values) {
   vars.duckdns = Boolean(vars.domain) && !vars.cloudflare;
   vars.dns_provider = vars.cloudflare ? "cloudflare" : "duckdns";
   vars.base_domain = vars.cloudflare ? vars.domain : vars.domain ? `${vars.domain}.duckdns.org` : "";
+  if (app.vps && vars.traefik) throw new RenderError(`${app.name} is a VPS entry: it is its own front door, not behind the home Traefik`);
   if (app.requires_https && !vars.traefik) {
     throw new RenderError(`${app.name} needs HTTPS (browsers require it for its logins), so it must run behind Traefik`);
   }
@@ -118,6 +121,8 @@ function envFile(app, vars, out = {}) {
     QH_HEALTH_EXPECT: app.port?.expect ?? "",
     QH_URL: url,
     QH_TRAEFIK: vars.traefik ? "1" : "0",
+    // A VPS entry installs only after vps-prep.sh ran for the user installing it.
+    QH_VPS: app.vps ? "1" : "0",
     QH_HOSTNAME: vars.traefik ? hostname(vars) : "",
     QH_HTTPS_PORT: vars.traefik ? vars.https_port : "",
     QH_SECRETS_GEN: gen.map((s) => `${sname(s)}:${s.generate}${s.charset === "hex" ? ":hex" : ""}`).join(" "),
@@ -138,7 +143,8 @@ function envFile(app, vars, out = {}) {
   return "# Written by QuadletHub; read by setup.sh.\n" + Object.entries(lines).map(([k, v]) => `${k}=${q(v)}`).join("\n") + "\n";
 }
 
-export function buildPackage(app, values, setupSh) {
+// vpsFiles: VPS_FILES name -> content (the site and render-cli read them from core/); only VPS entries use it.
+export function buildPackage(app, values, setupSh, vpsFiles = {}) {
   const vars = collect(app, values);
   const id = app.id;
   const skip = new Set((app.files ?? []).filter((f) => f.when && !vars[f.when]).map((f) => f.path));
@@ -154,6 +160,12 @@ export function buildPackage(app, values, setupSh) {
   if (vars.traefik && app.port) {
     out[`${id}/traefik/traefik.container.d/${id}.conf`] = `[Container]\nNetwork=${id}.network\n`;
     out[`${id}/traefik/dynamic/${id}.yml`] = route(app, vars);
+  }
+  if (app.vps) {
+    for (const f of VPS_FILES) {
+      if (typeof vpsFiles[f] !== "string") throw new RenderError(`internal: ${f} is missing from this VPS download`);
+      out[`${id}/${f}`] = vpsFiles[f];
+    }
   }
   out[`${id}/quadlethub.env`] = envFile(app, vars, out);
   out[`${id}/setup.sh`] = setupSh;

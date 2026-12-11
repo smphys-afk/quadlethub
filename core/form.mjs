@@ -26,7 +26,8 @@ export function formModel(app, saved = {}) {
       help: "open the app at http://<this machine>:<port>" });
   }
   common.push({ id: "mem", label: "Memory limit", type: "mem", required: true, value: str(app.mem), help: "like 256m or 2g" });
-  if (!isEntry && app.port) {
+  // A VPS entry is its own front door: no home Traefik.
+  if (!isEntry && app.port && !app.vps) {
     const forced = Boolean(app.requires_https);
     common.push(
       { id: "traefik", label: "Use Traefik (HTTPS with your domain)", type: "bool", value: forced, disabled: forced,

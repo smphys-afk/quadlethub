@@ -14,6 +14,7 @@ import catalog from '../../data/catalog.json';
 import { formModel, collectValues } from '../../../../core/form.mjs';
 import { buildPackage } from '../../../../core/package.mjs';
 import { url } from '../../lib/url';
+import { vpsFiles } from '../../lib/vps-files';
 
 export function getStaticPaths() {
   return catalog.apps.map((app: any) => ({ params: { id: app.id }, props: { app } }));
@@ -27,7 +28,7 @@ const raw = Object.fromEntries(fields.map((f: any) => [f.id, f.type === 'bool' ?
 const { values } = collectValues(fields, raw);
 function exampleReadme(): string {
   try {
-    return buildPackage(app, values, '')[`${app.id}/README.md`] ?? '';
+    return buildPackage(app, values, '', vpsFiles)[`${app.id}/README.md`] ?? '';
   } catch {
     return '';
   }

@@ -8,7 +8,7 @@ fails=0; passed=0
 
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
-  unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
+  unset QH_ETC XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
   unset STUB_START_FAIL STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS STUB_INSPECT_CHUNKED
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
@@ -261,6 +261,28 @@ test_traefik_leaves_when_listed_first() { new_case '"traefik":true,"subdomain":"
   export STUB_TRAEFIK_NETS="hello traefik podman" STUB_INSPECT_CHUNKED=1; : > "$STUB_LOG"
   rc=$(cd "$PKG" && PATH="$ROOT/tests/setup/stubs-uutils:$STUBS:$PATH" ./setup.sh --uninstall --purge >"$T/out" 2>"$T/err"; echo $?)
   ok leave-listed-first '[ "$rc" = 0 ] && grep -q "podman network disconnect hello traefik" "$STUB_LOG" && ! grep -q "write error" "$T/err"'; }
+
+# The VPS path: a VPS entry (QH_VPS=1) installs only after vps-prep.sh ran for THIS user.
+vps_case() { new_case; sed -i "s|^QH_VPS=.*|QH_VPS='1'|" "$PKG/quadlethub.env"; export QH_ETC="$T/etc"; mkdir -p "$QH_ETC/quadlethub"; }
+test_vps_needs_prep() { vps_case; rc=$(run)
+  ok vps-noprep '[ "$rc" = 2 ] && grep -q "run vps-prep.sh first" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_vps_wrong_user() { vps_case; printf 'user=someoneelse\nuid=4242\n' > "$QH_ETC/quadlethub/vps-prep.done"; rc=$(run)
+  ok vps-wronguser '[ "$rc" = 2 ] && grep -q "someoneelse" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_vps_prepared() { vps_case; printf 'user=%s\nuid=%s\n' "$(id -un)" "$(id -u)" > "$QH_ETC/quadlethub/vps-prep.done"; rc=$(run)
+  ok vps-ok '[ "$rc" = 0 ]'; }
+test_home_app_ignores_prep() { new_case; export QH_ETC="$T/etc"; rc=$(run); ok home-noprep '[ "$rc" = 0 ]'; }
+
+# config/post-start.sh: runs once the app is healthy (Pangolin: staging certificate -> real one).
+add_post_start() {   # $1 = exit code of the hook
+  mkdir -p "$PKG/config"
+  printf '#!/usr/bin/env bash\necho "poststart app=$QH_APP units=$QH_UNITS" >> "$STUB_LOG"\nexit %s\n' "$1" > "$PKG/config/post-start.sh"
+  chmod 755 "$PKG/config/post-start.sh"; }
+test_post_start_runs_after_health() { new_case; add_post_start 0; rc=$(run)
+  ok poststart '[ "$rc" = 0 ] && grep -q "^poststart app=hello units=$PKG/units$" "$STUB_LOG"'
+  ok poststart-after-health '[ "$(grep -n "^curl" "$STUB_LOG" | tail -1 | cut -d: -f1)" -lt "$(grep -n "^poststart" "$STUB_LOG" | cut -d: -f1)" ]'
+  ok poststart-then-running 'grep -q "is running" "$T/out"'; }
+test_post_start_failure_keeps_units() { new_case; add_post_start 1; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok poststart-fail '[ "$rc" = 4 ] && grep -q "after-start step failed" "$T/err" && [ -f "$U/hello/hello.container" ] && ! grep -q "is running" "$T/out"'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"

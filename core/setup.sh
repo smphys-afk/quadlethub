@@ -158,6 +158,15 @@ if [ "${QH_MIN_RAM_MB:-0}" -gt 0 ] && [ "$((mem_kb / 1024))" -lt "$QH_MIN_RAM_MB
   echo "NOTE: $QH_NAME wants at least ${QH_MIN_RAM_MB} MB of RAM; this machine has $((mem_kb / 1024)) MB."
 fi
 
+# A VPS entry (the VPS path) needs the one-time root step first, run for this very user.
+if [ "${QH_VPS:-0}" = 1 ]; then
+  prep="${QH_ETC:-/etc}/quadlethub/vps-prep.done"
+  prep_user=$(sed -n 's/^user=//p' "$prep" 2>/dev/null || true)
+  [ -n "$prep_user" ] || die "run vps-prep.sh first, as root: sudo bash vps-prep.sh (it is in this folder; see the README)"
+  [ "$prep_user" = "$(id -un)" ] ||
+    die "vps-prep.sh set this VPS up for the user $prep_user; run this as that user: sudo -u $prep_user -H env XDG_RUNTIME_DIR=/run/user/\$(id -u $prep_user) ./setup.sh"
+fi
+
 if [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
   systemctl --user cat traefik.service >/dev/null 2>&1 ||
     die "this download is set up for Traefik: install the Traefik entry first (or download again with 'Use Traefik' off)"
@@ -429,6 +438,13 @@ $(tail -n 8 <<< "${check_said:-(nothing)}")" 4
   fi
   sleep 1
 done
+
+# An entry may ship config/post-start.sh: one step that needs the running app (Pangolin: swap the test
+# certificate for the real one). Same contract as first-run.sh; the units stay installed if it fails.
+if [ -f "$here/config/post-start.sh" ]; then
+  QH_APP=$QH_APP QH_UNITS="$here/units" bash "$here/config/post-start.sh" ||
+    die "$QH_NAME is installed and running, but its after-start step failed. Run ./setup.sh again; if it fails again, see the README" 4
+fi
 
 url=${QH_URL//__HOST__/${host:-localhost}}
 say "$QH_NAME is running.${url:+ Open $url}"
