@@ -1,0 +1,55 @@
+---
+// A real terminal recording (asciinema .cast in public/casts/), played in the page.
+// The player loads only when the recording scrolls into view. Before it plays, it shows the
+// recording's last moment (the app running and answering), not an empty first frame.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { url } from '../lib/url';
+
+interface Props {
+  id: string; // public/casts/<id>.cast
+  caption: string;
+  title: string;
+  wide?: boolean; // a long recording on a wide page: cap its width so it fits on one screen
+}
+const { id, caption, title, wide = false } = Astro.props;
+const src = url(`/casts/${id}.cast`);
+
+// Length as the player shows it: every pause is cut to the recording's idle limit (asciicast v3: relative times).
+const [head, ...events] = readFileSync(join(process.cwd(), 'public', 'casts', `${id}.cast`), 'utf8').trim().split('\n');
+const limit = JSON.parse(head).idle_time_limit ?? Infinity;
+const seconds = events.reduce((t, line) => t + Math.min(JSON.parse(line)[0], limit), 0);
+const at = Math.max(0, Math.floor(seconds - 0.5));
+const poster = `npt:${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
+---
+
+<figure class:list={['mt-6', wide && 'mx-auto max-w-4xl']} data-testid="terminal-demo">
+  <div
+    class="qh-cast overflow-hidden rounded-xl border border-border bg-[#121314] min-h-48"
+    data-cast={src}
+    data-poster={poster}
+    role="img"
+    aria-label={title}
+  >
+  </div>
+  <figcaption class="mt-2 text-xs text-text-muted">
+    {caption} <a href={src} class="underline hover:text-text-base">Download the recording</a> (asciinema).
+  </figcaption>
+</figure>
+
+<script>
+  import 'asciinema-player/dist/bundle/asciinema-player.css';
+
+  const start = async (el: HTMLElement) => {
+    const { create } = await import('asciinema-player');
+    create(el.dataset.cast!, el, { fit: 'width', idleTimeLimit: 2, theme: 'asciinema', poster: el.dataset.poster });
+  };
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      seen.unobserve(e.target);
+      start(e.target as HTMLElement);
+    }
+  }, { rootMargin: '200px' });
+  for (const el of document.querySelectorAll<HTMLElement>('.qh-cast')) seen.observe(el);
+</script>

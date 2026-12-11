@@ -6,6 +6,11 @@ import Hero from '../components/Hero.astro';
 import Features from '../components/Features.astro';
 import ProofStrip from '../components/ProofStrip.astro';
 import catalog from '../data/catalog.json';
+import Container from '../components/Container.astro';
+import TerminalDemo from '../components/TerminalDemo.astro';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+const fullStack = existsSync(join(process.cwd(), 'public', 'casts', 'full-stack.cast'));
 ---
 
 <BaseLayout
@@ -16,6 +21,23 @@ import catalog from '../data/catalog.json';
   <main id="main-content" class="flex-1">
     <Hero appCount={catalog.apps.length} />
     <ProofStrip />
+    {fullStack && (
+      <section class="py-12" aria-labelledby="demo-heading">
+        <Container>
+          <h2 id="demo-heading" class="text-2xl font-bold text-text-base heading-font">A whole stack, from zips to HTTPS</h2>
+          <p class="mt-2 max-w-3xl text-text-muted">
+            One machine, one user, no root: Traefik first, then each app's zip and <code>./setup.sh</code>.
+            Every app ends up at its own https address with one wildcard certificate.
+          </p>
+          <TerminalDemo
+            id="full-stack"
+            wide
+            title="Terminal recording: installing a full QuadletHub stack"
+            caption="A real install, recorded on a Fedora PC (own domain on Cloudflare, Traefik, clean addresses)."
+          />
+        </Container>
+      </section>
+    )}
     <Features />
   </main>
   <Footer />

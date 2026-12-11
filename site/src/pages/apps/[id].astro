@@ -7,6 +7,9 @@ import Container from '../../components/Container.astro';
 import AppForm from '../../components/AppForm.astro';
 import CodeBlock from '../../components/CodeBlock.astro';
 import Badge from '../../components/Badge.astro';
+import TerminalDemo from '../../components/TerminalDemo.astro';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import catalog from '../../data/catalog.json';
 import { formModel, collectValues } from '../../../../core/form.mjs';
 import { buildPackage } from '../../../../core/package.mjs';
@@ -58,6 +61,13 @@ const armOk = app.arch.includes('arm64');
           <CodeBlock code={`unzip ${app.id}.zip && cd ${app.id} && ./setup.sh`} />
           <p class="text-sm text-text-muted">Or save the generated passwords into your KeePassXC database:</p>
           <CodeBlock code={`unzip ${app.id}.zip && cd ${app.id} && ./setup.sh --kdbx ~/Passwords.kdbx`} />
+          {existsSync(join(process.cwd(), 'public', 'casts', `${app.id}.cast`)) && (
+            <TerminalDemo
+              id={app.id}
+              title={`Terminal recording: installing ${app.name} with QuadletHub`}
+              caption="A real install, recorded on a Fedora PC with the zip from this page (own domain on Cloudflare, Traefik, clean addresses)."
+            />
+          )}
           {readmeHtml && (
             <section class="prose-docs mt-8" aria-label="About this setup">
               <Fragment set:html={readmeHtml} />
