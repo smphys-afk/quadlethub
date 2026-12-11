@@ -24,7 +24,7 @@ Edition is AGPL-3 (https://github.com/fosrl/pangolin).
 
        sudo bash vps-prep.sh            # add --dry-run first to see what it changes; --tailscale also installs Tailscale
 
-   It creates the user `quadlethub` that runs Pangolin (no sudo, no password, no SSH keys), turns on
+   It installs Podman, creates the user `quadlethub` that runs Pangolin (no sudo, no password, no SSH keys), turns on
    the firewall (SSH, 80/443 redirected to 8080/8443, WireGuard 51820/21820 UDP), loads WireGuard, bans
    addresses after 5 failed Pangolin logins (fail2ban), turns on automatic security updates, and makes
    SSH key-only when your login has a key. It never changes the SSH port. Run it again any time.

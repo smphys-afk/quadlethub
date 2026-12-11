@@ -12,7 +12,7 @@ new_case() {
   T=$(mktemp -d); export STUB_LOG="$T/log" QH_ETC="$T/etc" QH_HOME_ROOT="$T/home" QH_RUN="$T/run" QH_FAKE_UID=0
   export QH_OS_RELEASE="$T/os-release" STUB_LINGER=no
   unset STUB_APT_FAIL STUB_SSHD_BAD SUDO_USER STUB_FIREWALLD STUB_SSH_PORT; : > "$STUB_LOG"
-  export STUB_UFW_RULES="$T/ufw-rules" STUB_UFW_STATUS=inactive STUB_DPKG="ufw fail2ban unattended-upgrades nftables"; : > "$STUB_UFW_RULES"
+  export STUB_UFW_RULES="$T/ufw-rules" STUB_UFW_STATUS=inactive STUB_DPKG="podman passt uidmap dbus-user-session ufw fail2ban unattended-upgrades nftables"; : > "$STUB_UFW_RULES"
   mkdir -p "$QH_ETC/ssh/sshd_config.d" "$QH_ETC/systemd/system" "$QH_HOME_ROOT/root" "$QH_RUN/user"; export QH_KEYRINGS="$T/keyrings"
   printf 'ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\n' > "$QH_OS_RELEASE"
   printf 'root:x:0:0:root:%s/root:/bin/bash\n' "$QH_HOME_ROOT" > "$QH_ETC/passwd"
@@ -104,7 +104,7 @@ L() { grep -n "$1" "$STUB_LOG" | head -1 | cut -d: -f1; }
 F2B() { echo "$QH_ETC/fail2ban/$1/quadlethub-pangolin.conf"; }
 
 test_installs_missing_packages() { new_case; export STUB_DPKG="nftables"; rc=$(run)
-  ok apt '[ "$rc" = 0 ] && grep -q "^apt-get install -y ufw fail2ban unattended-upgrades$" "$STUB_LOG"'
+  ok apt '[ "$rc" = 0 ] && grep -q "^apt-get install -y podman passt uidmap dbus-user-session ufw fail2ban unattended-upgrades$" "$STUB_LOG"'
   new_case; rc=$(run); ok apt-none '! grep -q "^apt-get install" "$STUB_LOG"'; }
 
 test_ufw_allows_ssh_first() { new_case; export STUB_SSH_PORT=2222; rc=$(run)

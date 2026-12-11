@@ -50,7 +50,7 @@ From the Pangolin download:
 
     sudo ./vps-prep.sh --admin you
 
-It makes a `quadlethub` service user for the apps and a sudo user for you, turns SSH into keys only
+It installs Podman, makes a `quadlethub` service user for the apps and a sudo user for you, turns SSH into keys only
 (only if your key is already there), sets up the firewall (UFW), fail2ban for Pangolin logins,
 automatic security updates, and points ports 80/443 at the rootless Pangolin. Run it again any time:
 it changes nothing that is already right. `--dry-run` shows what it would do, `--remove` undoes the

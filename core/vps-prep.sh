@@ -152,7 +152,9 @@ fi
 
 # --- packages ---------------------------------------------------------------------------------------
 missing=()
-for p in ufw fail2ban unattended-upgrades nftables; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
+# Podman runs the apps (rootless: passt for its network, uidmap for user ids, dbus-user-session for
+# systemd --user); the rest guard the VPS.
+for p in podman passt uidmap dbus-user-session ufw fail2ban unattended-upgrades nftables; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ "${#missing[@]}" -gt 0 ]; then
   act "install ${missing[*]}" apt-get install -y "${missing[@]}"
 fi
