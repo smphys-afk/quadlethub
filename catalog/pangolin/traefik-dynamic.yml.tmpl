@@ -1,4 +1,6 @@
 # The Pangolin dashboard's routes (Pangolin adds every resource's routes itself), written by QuadletHub.
+# Every router names the wildcard: a router without `domains` makes Traefik fetch a second certificate
+# for its own host name, and that name then shows in the public certificate logs.
 http:
   middlewares:
     badger:
@@ -21,14 +23,18 @@ http:
       entryPoints: [websecure]
       middlewares: [badger]
       tls:{{#acme}}
-        certResolver: {{dns_provider}}{{/acme}}{{^acme}} {}{{/acme}}
+        certResolver: {{dns_provider}}
+        domains:
+          - main: "*.{{base_domain}}"{{/acme}}{{^acme}} {}{{/acme}}
     ws-router:
       rule: "Host(`pangolin.{{base_domain}}`)"
       service: api-service
       entryPoints: [websecure]
       middlewares: [badger]
       tls:{{#acme}}
-        certResolver: {{dns_provider}}{{/acme}}{{^acme}} {}{{/acme}}
+        certResolver: {{dns_provider}}
+        domains:
+          - main: "*.{{base_domain}}"{{/acme}}{{^acme}} {}{{/acme}}
   services:
     next-service:
       loadBalancer:

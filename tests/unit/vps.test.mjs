@@ -158,6 +158,15 @@ test("pangolin: Let's Encrypt email only when given; no certificate resolver wit
   assert.doesNotMatch(d, /certResolver/);
 });
 
+test("pangolin: every dashboard router asks for the one wildcard certificate", () => {
+  // A router with certResolver but no domains makes Traefik fetch a second, per-name certificate,
+  // which puts pangolin.<domain> in the public certificate logs.
+  const d = buildPackage(pangolin, pv, "", VPS)["pangolin/config/traefik-dynamic.yml"];
+  const routers = d.split(/\n    (?=[a-z]+-router:)/).slice(1);
+  assert.equal(routers.length, 3);
+  for (const r of routers) assert.match(r, /certResolver: \S+\n\s+domains:\n\s+- main: "\*\./, r.split(":")[0]);
+});
+
 test("pangolin: the DNS token secret follows the provider", () => {
   const cf = buildPackage(pangolin, pv, "", VPS);
   assert.match(cf["pangolin/units/pangolin-traefik.container"], /pangolin_cloudflare_token/);
