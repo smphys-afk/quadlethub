@@ -42,15 +42,17 @@ first, as the README's 'Restore on a new machine' shows."; exit 1; }
 fi
 [ "${1:-}" = --check ] && { echo "backup server OK"; exit 0; }
 
-# A dump streams into restic, which stores whatever arrived once its input ends. If the dump fails, restic
-# is killed while its input is still open, so a truncated file is never stored as the newest one.
+# A dump streams into restic, which stores whatever arrived once its input ends. If the dump fails, restic's
+# container is removed while its input is still open, so a truncated (or empty) file is never stored as the
+# newest one. "rm -f", not "kill": a dump can fail before restic's container even runs, and kill only takes
+# a running one.
 dump_into_restic() {  # <app> <file> <container> <cmd>
   local name="qh-backup-$2" rc
   {
     podman exec "$3" sh -c "$4" </dev/null; rc=$?
     if [ "$rc" != 0 ]; then
-      for _ in $(seq 20); do podman container exists "$name" && break; sleep 0.5; done
-      podman kill "$name" >/dev/null 2>&1
+      for _ in $(seq 120); do podman container exists "$name" && break; sleep 0.5; done
+      podman rm -f -t 0 "$name" >/dev/null || echo "   could not stop restic ($name): check the newest $2 snapshot" >&2
       exit "$rc"
     fi
   } | restic_in --name "$name" -- backup --stdin --stdin-filename "$2" --host "$host" --tag dump --tag "$1" --tag "$2"
@@ -90,6 +92,9 @@ echo "backup OK"
 # The optional Uptime Kuma push URL: Kuma alerts when this nightly ping STOPS arriving.
 if podman secret exists backup_heartbeat_url 2>/dev/null; then
   url=$(podman secret inspect --showsecret --format '{''{.SecretData}''}' backup_heartbeat_url 2>/dev/null)
-  [ -z "$url" ] || curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null || echo "NOTE: the heartbeat ping failed" >&2
+  # On stdin (-K-), not as an argument: other users can read arguments in ps.
+  url=${url//\\/\\\\}; url=${url//\"/\\\"}
+  [ -z "$url" ] || printf 'url = "%s"\n' "$url" | curl -fsS --max-time 10 -o /dev/null -K- 2>/dev/null ||
+    echo "NOTE: the heartbeat ping failed" >&2
 fi
 exit 0

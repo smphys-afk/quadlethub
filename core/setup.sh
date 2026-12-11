@@ -364,11 +364,16 @@ if [ "$QH_APP" = homepage ]; then hp_sync
 elif [ -n "${QH_MONITOR:-}" ] && hp_wants_list; then hp_sync; hp_join=1; fi
 
 say "Starting $QH_NAME"
+# A unit that will not start: say which and where to look; a rerun after the fix finishes the install.
+start_failed() {
+  die "$QH_NAME did not start ($*). Look at: journalctl --user$(printf ' -u %s' "$@") -n 50
+Fix what it says, then run ./setup.sh again." 4
+}
 systemctl --user daemon-reload
 if [ -d "$here/traefik/dynamic" ]; then
-  if traefik_running; then traefik_join "$(app_net)"; else systemctl --user restart traefik.service; fi
+  if traefik_running; then traefik_join "$(app_net)"; else systemctl --user restart traefik.service || start_failed traefik.service; fi
 elif [ "$traefik_dropped" = 1 ]; then traefik_leave "$(app_net)"; fi
-[ "$hp_join" = 1 ] && systemctl --user restart homepage.service
+if [ "$hp_join" = 1 ]; then systemctl --user restart homepage.service || start_failed homepage.service; fi
 # Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
 # are never restarted one by one (restarting the pod under them makes members that Require each other
 # fail as "dependency"): stop the members, restart the pod, start the members together.
@@ -381,10 +386,10 @@ for f in "$here"/units/*.container; do
 done
 if [ "${#pods[@]}" -gt 0 ]; then
   [ "${#members[@]}" -gt 0 ] && systemctl --user stop "${members[@]}"
-  systemctl --user restart "${pods[@]}"
-  [ "${#members[@]}" -gt 0 ] && systemctl --user start "${members[@]}"
+  systemctl --user restart "${pods[@]}" || start_failed "${pods[@]}"
+  if [ "${#members[@]}" -gt 0 ]; then systemctl --user start "${members[@]}" || start_failed "${members[@]}"; fi
 fi
-[ "${#others[@]}" -gt 0 ] && systemctl --user restart "${others[@]}"
+if [ "${#others[@]}" -gt 0 ]; then systemctl --user restart "${others[@]}" || start_failed "${others[@]}"; fi
 # Timers start after the app they work on.
 for f in "$here"/systemd/*.timer; do [ -f "$f" ] && systemctl --user enable --now "$(basename "$f")"; done
 
@@ -410,13 +415,16 @@ healthy() {
       [ -n "$code" ] && [ "$code" != 000 ] && [ "$code" -lt 500 ] ;;
     container) podman healthcheck run "$QH_SERVICE" >/dev/null 2>&1 ;;
     # No web page (backups): the entry's own check, e.g. "the backup target answers".
-    check) QH_APP=$QH_APP bash "$app_config/check.sh" >/dev/null 2>&1 ;;
+    # Its words are kept: if it never passes, they are the reason (it does not run under systemd).
+    check) check_said=$(QH_APP=$QH_APP bash "$app_config/check.sh" 2>&1) ;;
     *) systemctl --user is-active --quiet "$QH_SERVICE.service" ;;
   esac
 }
 deadline=$((SECONDS + ${QH_HEALTH_TIMEOUT:-180}))
 until healthy; do
   if [ "$SECONDS" -ge "$deadline" ]; then
+    [ "$QH_HEALTH" = check ] && die "$QH_NAME's check did not pass. It said:
+$(tail -n 8 <<< "${check_said:-(nothing)}")" 4
     die "$QH_NAME started but is not answering yet. Look at: journalctl --user -u $QH_SERVICE.service -n 50" 4
   fi
   sleep 1

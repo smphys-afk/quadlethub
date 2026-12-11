@@ -4,6 +4,8 @@ if [ "${1:-} ${2:-}" = "--user stop" ] && [ -n "${STUB_MISSING_UNIT:-}" ] && [[ 
   echo "systemctl-failed $*" >> "$STUB_LOG"; exit 5
 fi
 echo "systemctl $*" >> "$STUB_LOG"
+# STUB_START_FAIL=<unit>: starting it fails (the container exits at once).
+if [[ "${2:-}" == start || "${2:-}" == restart ]] && [ -n "${STUB_START_FAIL:-}" ] && [[ " $* " == *" $STUB_START_FAIL "* ]]; then exit 1; fi
 case "$*" in
   "--user show-environment") [ -z "${STUB_NO_USER_SYSTEMD:-}" ] ;;
   "--user cat traefik.service") [ "${STUB_TRAEFIK:-0}" = 1 ] ;;
