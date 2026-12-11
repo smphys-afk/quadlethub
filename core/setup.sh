@@ -42,7 +42,8 @@ manifest="$qh/apps/$QH_APP.env"
 # restart would take every site behind it offline for a few seconds.
 app_net() { local f="$units_dir/$QH_APP.network" n=""; [ -f "$f" ] && n=$(sed -n 's/^NetworkName=//p' "$f" | head -1); echo "${n:-systemd-$QH_APP}"; }
 traefik_running() { systemctl --user is-active --quiet traefik.service; }
-traefik_on() { podman inspect traefik --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null | tr ' ' '\n' | grep -qxF -- "$1"; }
+# Read the whole list, then match: piping into grep -q fails under pipefail when grep stops reading first.
+traefik_on() { local nets; nets=$(podman inspect traefik --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null) || return 1; [[ " $nets " == *" $1 "* ]]; }
 traefik_join() { systemctl --user start "$QH_APP-network.service"; traefik_on "$1" || podman network connect "$1" traefik; }
 traefik_leave() { if traefik_running && traefik_on "$1"; then podman network disconnect "$1" traefik >/dev/null 2>&1 || true; fi; }
 # Timers and their jobs (backups, heartbeats) are plain systemd user units; the list file records which

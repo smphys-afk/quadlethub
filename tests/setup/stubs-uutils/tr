@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# tr as Ubuntu 26.04 ships it (uutils, Rust): writes each piece as soon as it reads it, and ignores SIGPIPE,
+# so an early-exiting reader (grep -q) makes it fail with "write error: Broken pipe". GNU tr buffers and hides this.
+trap '' PIPE
+if command -v stdbuf >/dev/null; then exec stdbuf -o0 /usr/bin/tr "$@"; fi
+exec /usr/bin/tr "$@"   # uutils tr is unbuffered already

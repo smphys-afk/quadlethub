@@ -9,7 +9,7 @@ fails=0; passed=0
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
   unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
-  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS
+  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS STUB_INSPECT_CHUNKED
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
@@ -248,6 +248,13 @@ test_traefik_leaves_live() { new_case '"traefik":true,"subdomain":"hi","domain":
   # So the drop-in goes and systemd reloads before any of the app's units stop.
   first_stop=$(grep -n "systemctl --user stop" "$STUB_LOG" | head -1 | cut -d: -f1)
   ok leave-before-stop '[ "$(grep -n "daemon-reload" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$first_stop" ] && [ "$(grep -n "network disconnect hello" "$STUB_LOG" | cut -d: -f1)" -lt "$first_stop" ]'; }
+
+# The app's network listed first: grep -q matches and exits while tr still writes the rest. Under pipefail that
+# read as "not on it", so Traefik kept the network and --purge could not remove it (CI, Ubuntu 26.04 uutils tr).
+test_traefik_leaves_when_listed_first() { new_case '"traefik":true,"subdomain":"hi","domain":"myhome"'; export STUB_TRAEFIK=1 STUB_ACTIVE=1; run >/dev/null
+  export STUB_TRAEFIK_NETS="hello traefik podman" STUB_INSPECT_CHUNKED=1; : > "$STUB_LOG"
+  rc=$(cd "$PKG" && PATH="$ROOT/tests/setup/stubs-uutils:$STUBS:$PATH" ./setup.sh --uninstall --purge >"$T/out" 2>"$T/err"; echo $?)
+  ok leave-listed-first '[ "$rc" = 0 ] && grep -q "podman network disconnect hello traefik" "$STUB_LOG" && ! grep -q "write error" "$T/err"'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"
