@@ -23,7 +23,7 @@ service, with no Docker, no root and no compose file.
 - **Optional HTTPS.** The Traefik entry gives every app `https://<app>.<you>.duckdns.org` with a free
   wildcard certificate, without opening anything to the internet.
 
-The catalog has 22 apps (Jellyfin, Navidrome, Immich, Nextcloud, Vaultwarden, Forgejo, the arr stack
+The catalog has 23 apps (Jellyfin, Navidrome, Immich, Nextcloud, Vaultwarden, Forgejo, the arr stack
 and more) plus nightly encrypted Backups of all of them and a disk heartbeat for Uptime Kuma. The [setup guide](https://smphys-afk.github.io/quadlethub/docs/getting-started) covers
 installing Podman 5, moving data off Docker, Traefik with DuckDNS, updates and backups.
 
