@@ -23,6 +23,19 @@ The catalog has 22 apps (Jellyfin, Navidrome, Immich, Nextcloud, Vaultwarden, Fo
 and more) plus nightly encrypted Backups of all of them and a disk heartbeat for Uptime Kuma. The [setup guide](https://smphys-afk.github.io/quadlethub/docs/getting-started) covers
 installing Podman 5, moving data off Docker, Traefik with DuckDNS, updates and backups.
 
+## Screenshots
+
+| | |
+| --- | --- |
+| ![The home page: from Docker to hardened Podman Quadlets in five minutes](docs/screenshots/home.png) | ![The app catalog with search and categories](docs/screenshots/apps.png) |
+| Home page | The catalog |
+| ![The Jellyfin page: a short form, the install command and a recording of a real install](docs/screenshots/app-form.png) | ![Preview of the files in the zip: the Jellyfin unit with a read-only filesystem, all capabilities dropped and a digest-pinned image](docs/screenshots/preview.png) |
+| An app page: fill in the form, download the zip | The files are shown before you download them |
+
+![The Why page: three real machines measured, the oldest a 2010 Core i3 running 34 containers in 4.1 GB](docs/screenshots/why.png)
+
+The Why page: real machines, measured.
+
 ## Repository layout
 
 | Path | What |
