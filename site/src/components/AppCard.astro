@@ -23,6 +23,7 @@ const armOk = app.arch.includes('arm64');
   <p class="mt-2 text-sm text-text-muted flex-1">{app.description}</p>
   <div class="mt-4 flex flex-wrap items-center gap-2">
     <Badge variant="feature" label={app.category} />
+    {app.vps && <Badge variant="feature" label="VPS" />}
     {armOk ? <Badge variant="ok" label="x86 + ARM" /> : <Badge variant="warn" label="x86 only, sorry: upstream has no ARM image" />}
     {app.min_ram_mb ? <span class="text-xs text-text-muted" title="Memory to set aside for this app on a busy day. It uses less when idle: see the Why page.">RAM budget {app.min_ram_mb} MB</span> : null}
   </div>

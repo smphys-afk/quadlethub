@@ -1,0 +1,86 @@
+---
+layout: ../../layouts/DocsLayout.astro
+title: Your own front door on a VPS
+description: Pangolin on a cheap VPS, Newt on the VPS or at home, and apps your devices reach privately through the Pangolin client.
+---
+
+A small rented server (a VPS) can be the front door to your apps: the apps run on the VPS itself, or
+stay at home and are reached through it. Nothing at home opens a port: Newt, a small tunnel program,
+dials out to the VPS.
+
+Two kinds of setup:
+
+- **VPS only:** the apps run on the VPS.
+- **VPS + homelab:** the VPS is the door, the apps stay at home.
+
+## Who can reach what
+
+| Mode | How | Status |
+|---|---|---|
+| **Private** (default) | Your devices, through the Pangolin client app (Windows, macOS, Linux, iOS, Android). Nothing is public. | available |
+| **Private with Tailscale** | Admin pages and SSH only over Tailscale. | coming |
+| **Public** | Anyone can open the login page; Pangolin login with OIDC + 2FA, country rules, CrowdSec, fail2ban. | coming |
+| **Brave** | Native apps (Jellyfin, Matrix) skip the Pangolin login and use their own login + 2FA. Clearly labelled. | coming |
+
+Admin pages are never public apps. The one exception is the Pangolin dashboard itself, hardened (see step 2).
+
+### What about Jellyfin on the TV?
+
+The default answer is "never public, the private network reaches everywhere":
+
+- TV at home: your home network, as today.
+- Phones and laptops away: the Pangolin client app.
+- Android TV, Apple TV, Fire TV away: the Tailscale app.
+- Smart TVs away: a travel router running Tailscale.
+
+Brave mode (coming) is there for those who still want Jellyfin public.
+
+## Before you start
+
+- **A domain.** A cheap numeric one (for example `12345678.xyz`, about a dollar a year) is enough; its
+  DNS at Cloudflare. A DuckDNS name also works.
+- **A VPS** with Debian 13 or Ubuntu 26.04, 1 GB RAM or more, and your SSH key on it.
+- **Two DNS records** pointing at the VPS, DNS only (not proxied): `pangolin.<domain>` and
+  `*.<domain>`.
+- In your VPS provider's firewall (if it has one): TCP 22, 80, 443 and UDP 51820, 21820 open.
+
+## 1. Prepare the VPS (once, as root)
+
+From the Pangolin download:
+
+    sudo ./vps-prep.sh --admin you
+
+It makes a `quadlethub` service user for the apps and a sudo user for you, turns SSH into keys only
+(only if your key is already there), sets up the firewall (UFW), fail2ban for Pangolin logins,
+automatic security updates, and points ports 80/443 at the rootless Pangolin. Run it again any time:
+it changes nothing that is already right. `--dry-run` shows what it would do, `--remove` undoes the
+firewall and fail2ban parts.
+
+## 2. Install Pangolin
+
+Download the **Pangolin** entry (domain, DNS provider), copy it to the VPS and run its `setup.sh` as
+the `quadlethub` user (its README has the exact commands). Before anything starts, it checks your DNS
+token and records, so a typo fails here and not later as a certificate error.
+
+Then open `https://pangolin.<domain>/auth/initial-setup`, make the first admin, and turn on 2FA. The
+dashboard is public but hardened: 2FA, and fail2ban bans an address after repeated failed logins.
+
+QuadletHub uses Pangolin's Enterprise Edition image. Pangolin's README says: "Free for personal and
+hobbyist use, and for businesses making less than $100K USD gross annual revenue" (licence:
+[Fossorial Commercial License](https://pangolin.net/fcl)). The Community Edition is AGPL-3.
+
+## 3. Install Newt
+
+In the dashboard: **Sites -> Add Site -> Newt**, copy the ID and secret. Download the **Newt** entry:
+
+- on the VPS (for apps that run there): tick **This machine is the Pangolin VPS itself**,
+- at home (for apps at home): leave it off.
+
+Both at once is fine: one site per machine.
+
+## 4. Add apps
+
+Download any app with a web page and tick **Behind Pangolin**. It publishes no port; Newt joins the
+app's own network and the app appears in the dashboard as a private resource at
+`https://<subdomain>.<domain>`. Give it to the people (roles or users) who may use it, and open it from
+the Pangolin client.

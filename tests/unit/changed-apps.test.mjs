@@ -47,3 +47,16 @@ test("install matrix: one entry per arch and mode; traefik and port-less apps on
     { app: "vault", arch: "amd64", mode: "traefik" },
   ]);
 });
+
+// Behind Pangolin is one engine path for every app: the hello fixture tests it (amd64), not every app
+// a third time. A change to the Newt entry can break that path, so it selects everything.
+test("install matrix: the hello fixture also runs in pangolin mode (amd64 only)", async () => {
+  const { installMatrix } = await import("../../tools/changed-apps.mjs");
+  const m = installMatrix([{ id: "hello", fixture: true, arch: ["amd64", "arm64"], port: { host: 1 } },
+    { id: "app", arch: ["amd64"], port: { host: 2 } }]);
+  assert.deepEqual(m.filter((e) => e.mode === "pangolin"), [{ app: "hello", arch: "amd64", mode: "pangolin" }]);
+});
+
+test("a Newt entry change selects every app", () => {
+  assert.deepEqual(changedApps(["catalog/newt/newt.container"], ALL), ALL);
+});
