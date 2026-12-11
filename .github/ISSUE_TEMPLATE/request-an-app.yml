@@ -15,6 +15,13 @@ body:
       placeholder: Jellyfin
     validations:
       required: true
+  - type: checkboxes
+    id: maintainer
+    attributes:
+      label: Maintainer
+      options:
+        - label: I maintain this app (or I'm one of its developers)
+          required: false
   - type: input
     id: upstream
     attributes:

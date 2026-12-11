@@ -1,5 +1,9 @@
 # QuadletHub
 
+[![GitHub stars](https://img.shields.io/github/stars/smphys-afk/quadlethub?style=flat)](https://github.com/smphys-afk/quadlethub/stargazers)
+[![CI](https://github.com/smphys-afk/quadlethub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/smphys-afk/quadlethub/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
 Hardened, rootless Podman setups for self-hosted apps. Pick an app, fill a short form, download a
 zip, run one command: about five minutes from "I want Jellyfin" to Jellyfin running as a systemd
 service, with no Docker, no root and no compose file.
@@ -45,6 +49,19 @@ The Why page: real machines, measured.
 | `site/` | The static site (Astro); zips are built in the browser |
 | `tests/` | Unit tests, `setup.sh` tests, real installs (`tests/install`), the no-AVX VM (`tests/vm`) |
 | `tools/` | Catalog checks and helpers for adding apps |
+
+## For app developers
+
+Maintain an app? Put it in the catalog. It gets QuadletHub's opinionated setup: rootless, a read-only
+filesystem, every capability dropped, no new privileges, the image pinned by digest and databases on
+internal networks. CI installs it for real on amd64, arm64 and a machine with no AVX, and Renovate keeps
+the image updated through the same CI.
+
+- [Request your app](https://github.com/smphys-afk/quadlethub/issues/new?template=request-an-app.yml)
+  (tick "I maintain this app"), or
+- add it yourself with the steps below and open a pull request.
+
+Apps that need privileged mode, host networking or devices may not fit; say so in the request if you know.
 
 ## Adding an app
 
