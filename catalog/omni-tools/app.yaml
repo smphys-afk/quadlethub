@@ -16,4 +16,4 @@ secrets: []
 fields: []
 members: []
 files: []
-hidden: false
+hidden: true  # needs its install recording (site/public/casts/omni-tools.cast) before it is listed
