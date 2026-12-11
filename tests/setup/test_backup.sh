@@ -33,7 +33,8 @@ test_uninstalled_app_not_backed_up() { new_case; rm "$HOME/.config/quadlethub/ap
 test_dump_failure_fails_run_but_keeps_others() { new_case; export STUB_EXEC_FAIL=vaultwarden; rc=$(run)
   ok dump-fail '[ "$rc" = 1 ] && grep -q "vaultwarden.sqlite FAILED" "$T/out" && grep -q -- "-v navidrome-data:/data/navidrome-data:ro" "$STUB_LOG"'; }
 test_heartbeat_only_on_success() { new_case; echo "backup_heartbeat_url=https://kuma.lan/api/push/SECRETTOKEN" >> "$T/secrets"; rc=$(run)
-  ok hb-sent '[ "$rc" = 0 ] && grep -q "^curl .*https://kuma.lan/api/push/SECRETTOKEN" "$STUB_LOG"'
+  ok hb-sent '[ "$rc" = 0 ] && grep -qx "curl-config url = \"https://kuma.lan/api/push/SECRETTOKEN\"" "$STUB_LOG"'
+  ok hb-not-in-argv '! grep -q "^curl .*SECRETTOKEN" "$STUB_LOG"'   # core review #6
   ok hb-not-printed '! grep -q SECRETTOKEN "$T/out" "$T/err"'
   : > "$STUB_LOG"; export STUB_RESTIC_FAIL=1; rc=$(run)
   ok hb-not-on-failure '[ "$rc" = 1 ] && ! grep -q "^curl" "$STUB_LOG"'; }

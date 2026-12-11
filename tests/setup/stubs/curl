@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 echo "curl $*" >> "$STUB_LOG"
+# -K-: the URL arrives as a config on stdin, out of argv (ps); logged on its own line.
+[[ " $* " == *" -K- "* ]] && sed 's/^/curl-config /' >> "$STUB_LOG"
 # -o FILE: the response body goes there (STUB_HTTP_BODY, empty by default).
 out=""; prev=""
 for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done

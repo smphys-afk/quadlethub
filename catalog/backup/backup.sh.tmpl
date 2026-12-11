@@ -92,6 +92,9 @@ echo "backup OK"
 # The optional Uptime Kuma push URL: Kuma alerts when this nightly ping STOPS arriving.
 if podman secret exists backup_heartbeat_url 2>/dev/null; then
   url=$(podman secret inspect --showsecret --format '{''{.SecretData}''}' backup_heartbeat_url 2>/dev/null)
-  [ -z "$url" ] || curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null || echo "NOTE: the heartbeat ping failed" >&2
+  # On stdin (-K-), not as an argument: other users can read arguments in ps.
+  url=${url//\\/\\\\}; url=${url//\"/\\\"}
+  [ -z "$url" ] || printf 'url = "%s"\n' "$url" | curl -fsS --max-time 10 -o /dev/null -K- 2>/dev/null ||
+    echo "NOTE: the heartbeat ping failed" >&2
 fi
 exit 0
