@@ -306,6 +306,13 @@ test_pangolin_uninstall() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; 
   ok pg-un '[ "$rc" = 0 ] && [ ! -e "$U/newt.container.d/hello.conf" ] && [ ! -e "$HOME/.config/quadlethub/newt/apps/hello.yaml" ]'
   ok pg-un-bp '! grep -q "hello" "$(BP)" && grep -q "^private-resources: {}$" "$(BP)"'
   ok pg-un-restart-before-net '[ "$(grep -n "restart newt.service" "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n "network rm -f hello" "$STUB_LOG" | cut -d: -f1)" ]'; }
+# Review C1: the drop-in makes Newt Require the app's network unit, so Newt must let go (drop-in gone,
+# daemon-reload, restart) BEFORE the app's units stop, or stopping the network stops Newt too.
+test_pangolin_uninstall_newt_lets_go_first() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; : > "$STUB_LOG"
+  export STUB_NEWT_ACTIVE=1; rc=$(run --uninstall)
+  r=$(grep -n "restart newt.service" "$STUB_LOG" | head -1 | cut -d: -f1); s=$(grep -n "stop hello-network.service" "$STUB_LOG" | head -1 | cut -d: -f1)
+  d=$(grep -n "daemon-reload" "$STUB_LOG" | head -1 | cut -d: -f1)
+  ok pg-un-letgo '[ "$rc" = 0 ] && [ -n "$r" ] && [ -n "$s" ] && [ "$d" -lt "$r" ] && [ "$r" -lt "$s" ]'; }
 # Review Focus 5: Newt stopped during uninstall: nothing to restart, the network still goes.
 test_pangolin_uninstall_newt_stopped() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; : > "$STUB_LOG"; export STUB_NEWT_ACTIVE=0; rc=$(run --uninstall --purge)
   ok pg-un-stopped '[ "$rc" = 0 ] && ! grep -q "restart newt.service" "$STUB_LOG" && grep -q "network rm -f hello" "$STUB_LOG" && ! grep -q "hello" "$(BP)"'; }

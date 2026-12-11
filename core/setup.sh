@@ -129,6 +129,13 @@ if [ "$uninstall" = 1 ]; then
   # Traefik first lets go of the app: the drop-in makes Traefik's unit Require the app's network unit, so
   # stopping that unit while the drop-in is loaded would stop Traefik, and every site with it.
   if [ -f "$dropin" ]; then rm -f "$dropin" "$route"; systemctl --user daemon-reload; traefik_leave "$net"; fi
+  # Newt likewise (behind Pangolin): its drop-in makes newt.service Require the app's network unit. The
+  # resource leaves the blueprint and a running Newt restarts without the network, before anything stops.
+  if [ -e "$newt_dropin" ] || [ -e "$newt_frag" ]; then
+    newt_was=0; newt_running && newt_was=1
+    rm -f "$newt_dropin" "$newt_frag"; newt_sync; systemctl --user daemon-reload
+    if [ "$newt_was" = 1 ]; then systemctl --user restart newt.service || true; fi
+  fi
   # One by one: a single unit that is not loaded (a pod app's service name is the pod's host name, not
   # a unit) makes one combined "systemctl stop" fail and stop nothing at all.
   for u in "${units[@]}"; do systemctl --user stop "$u" 2>/dev/null || true; done
@@ -152,12 +159,6 @@ if [ "$uninstall" = 1 ]; then
   [ "$QH_APP" = homepage ] && rm -rf "$hp_dropins"
   [ "$had_hp" = 1 ] && hp_sync
   systemctl --user daemon-reload
-  # Behind Pangolin: the resource leaves Newt's blueprint, and a running Newt lets go of the app's network
-  # (restart) before --purge deletes it.
-  if [ -e "$newt_dropin" ] || [ -e "$newt_frag" ]; then
-    rm -f "$newt_dropin" "$newt_frag"; newt_sync
-    if newt_running; then systemctl --user restart newt.service || true; fi
-  fi
   # A unit that failed while stopping stays listed as "failed" (not-found) after its file is gone.
   for u in "${units[@]}"; do systemctl --user reset-failed "$u" 2>/dev/null || true; done
   # The last app behind Traefik leaves an empty drop-in folder.
