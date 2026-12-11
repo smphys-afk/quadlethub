@@ -64,6 +64,8 @@ token and records, so a typo fails here and not later as a certificate error.
 
 Then open `https://pangolin.<domain>/auth/initial-setup`, make the first admin, and turn on 2FA. The
 dashboard is public but hardened: 2FA, and fail2ban bans an address after repeated failed logins.
+The ban blocks every port, SSH included, for an hour: if you lock yourself out, use your provider's
+web console and `sudo fail2ban-client set quadlethub-pangolin unbanip YOUR.IP.ADDRESS`.
 
 QuadletHub uses Pangolin's Enterprise Edition image. Pangolin's README says: "Free for personal and
 hobbyist use, and for businesses making less than $100K USD gross annual revenue" (licence:

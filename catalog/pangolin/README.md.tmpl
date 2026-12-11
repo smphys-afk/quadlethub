@@ -56,6 +56,9 @@ one-time setup token. Then:
 - The dashboard's login page is public: the client apps must reach it. It is guarded by your password +
   2FA, and fail2ban bans an address for an hour (doubling, up to a week) after 5 failed logins in 10
   minutes. Tailscale addresses are never banned.
+  The ban covers **every port, SSH too**, so mistyping your own password 5 times locks you out for the
+  hour. To get back in sooner, open your provider's web console (or SSH from another address) and run
+  `sudo fail2ban-client set quadlethub-pangolin unbanip YOUR.IP.ADDRESS`.
 - WireGuard (51820, 21820 UDP) is public: it only answers keys Pangolin handed out.
 - Everything else is closed by the firewall.
 

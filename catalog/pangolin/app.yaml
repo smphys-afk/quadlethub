@@ -31,4 +31,4 @@ fields:
 members: []
 files: []
 hidden: true
-next: "open https://pangolin.{{base_domain}}/auth/initial-setup, paste the setup token shown above, and create your admin; then turn on 2FA (README)."
+next: "open https://pangolin.{{base_domain}}/auth/initial-setup, paste the setup token shown above, and create your admin; then turn on 2FA (README). Its certificate arrives in about half a minute: if the browser warns, wait and reload."
