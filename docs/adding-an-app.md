@@ -71,8 +71,8 @@ tools/scan-generic.sh               # no private addresses or names
 ## 5. Pull request
 
 Open a PR. CI checks the catalog rules, dry-runs the units with Podman 5.0 and the latest Podman,
-and installs the app for real on x86 and arm64, with and without Traefik. (A test machine without
-AVX is planned.) When everything is green, set `hidden: false`, merge, and the site lists the app
+and installs the app for real on x86 and arm64, with and without Traefik, and on a Debian 13 VM whose
+CPU has no AVX (`tests/vm`). When everything is green, set `hidden: false`, merge, and the site lists the app
 on the next deploy.
 
 ## Requests
