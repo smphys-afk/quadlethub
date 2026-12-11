@@ -3,6 +3,9 @@ name: pages
 on:
   push:
     branches: [main]
+  # Daily rebuild keeps the header's star count fresh (read at build time, never from visitors' browsers).
+  schedule:
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +27,9 @@ jobs:
       - run: npm ci
       - name: Build site
         working-directory: site
+        env:
+          QH_STARS: '1'
+          GITHUB_TOKEN: ${{ github.token }}
         run: npm ci && npm run build && npm run test:dist
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

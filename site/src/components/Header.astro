@@ -5,8 +5,12 @@ import Container from './Container.astro';
 import { Github } from 'lucide-astro';
 import { mainNav, REPO_URL } from '../data/navigation';
 import { url } from '../lib/url';
+import { fetchStars } from '../lib/stars.mjs';
 
 const currentPath = Astro.url.pathname;
+// Shown from the first star: a "★ 0" says nothing useful to a visitor.
+const n = await fetchStars({ enabled: process.env.QH_STARS === '1', token: process.env.GITHUB_TOKEN });
+const stars = n && n > 0 ? n : null;
 const isActive = (href: string) => currentPath.startsWith(url(href));
 ---
 
@@ -35,10 +39,12 @@ const isActive = (href: string) => currentPath.startsWith(url(href));
         }
         <a
           href={REPO_URL}
-          class="hidden sm:inline-flex p-2 rounded-lg text-text-muted hover:text-text-base hover:bg-text-base/5"
-          aria-label="QuadletHub on GitHub"
+          class="hidden sm:inline-flex items-center gap-1.5 p-2 rounded-lg text-text-muted hover:text-text-base hover:bg-text-base/5"
+          aria-label={stars === null ? 'QuadletHub on GitHub' : `QuadletHub on GitHub, ${stars} ${stars === 1 ? 'star' : 'stars'}`}
+          data-testid="github-link"
         >
           <Github class="w-5 h-5" />
+          {stars !== null && <span class="text-sm font-medium tabular-nums" aria-hidden="true">★ {stars}</span>}
         </a>
         <ThemeToggle />
       </nav>
