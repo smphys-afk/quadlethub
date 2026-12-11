@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# getent passwd|group NAME against the fake $QH_ETC files.
+db=$1; name=${2:-}; f="$QH_ETC/$db"; [ -f "$f" ] || exit 2
+if [ -z "$name" ]; then cat "$f"; exit 0; fi
+grep -m1 "^$name:" "$f" || exit 2

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Appends to the fake passwd (uid 2000+), makes the home under $QH_HOME_ROOT; -G adds groups.
+echo "useradd $*" >> "$STUB_LOG"; name=${*: -1}; groups=""
+while [ $# -gt 1 ]; do case "$1" in -G|--groups) groups=$2; shift 2 ;; *) shift ;; esac; done
+uid=$((2000 + $(wc -l < "$QH_ETC/passwd")))
+echo "$name:x:$uid:$uid::$QH_HOME_ROOT/$name:/bin/bash" >> "$QH_ETC/passwd"
+mkdir -p "$QH_HOME_ROOT/$name"
+for g in ${groups//,/ }; do sed -i "s/^\($g:[^:]*:[^:]*:\)\(.*\)$/\1\2,$name/; s/^\($g:[^:]*:[^:]*:\),/\1/" "$QH_ETC/group"; done
