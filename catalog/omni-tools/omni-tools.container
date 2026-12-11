@@ -1,0 +1,29 @@
+[Unit]
+Description=omni-tools: omni-tools
+
+[Container]
+Image=docker.io/iib0011/omni-tools:0.7.0@sha256:85f0e052a97326396c753e39de0ef74631c0783999ccca81ebc36262903ec9fa
+ContainerName=omni-tools
+Network=omni-tools.network
+{{^traefik}}
+PublishPort={{port}}:80
+{{/traefik}}
+User=65534
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/var/cache/nginx:U
+Tmpfs=/run:U
+DropCapability=ALL
+Sysctl=net.ipv4.ip_unprivileged_port_start=80
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=200
+Environment=TZ={{tz}}
+# Pull= is deliberately NOT set: images change only when the pinned digest changes.
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,6 @@
+[Network]
+NetworkName=omni-tools
+{{#traefik}}
+# No route out: the page needs nothing from the internet. Traefik joins this network and is the only way in.
+Internal=true
+{{/traefik}}
