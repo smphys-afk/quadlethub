@@ -9,7 +9,7 @@ fails=0; passed=0
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
   unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
-  unset STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS STUB_INSPECT_CHUNKED
+  unset STUB_START_FAIL STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS STUB_INSPECT_CHUNKED
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
   node "$ROOT/tools/render-cli.mjs" --app hello --values "$T/values.json" --out "$T/pkg" ${2:+"$2"} >/dev/null || exit 1
@@ -210,6 +210,12 @@ test_check_health_ok() { new_case; add_check 0; rc=$(run)
   ok check-ok '[ "$rc" = 0 ] && grep -q "check ran" "$STUB_LOG"'; }
 test_check_health_fails() { new_case; add_check 1; rc=$(run)
   ok check-fail '[ "$rc" = 4 ]'; }
+test_check_failure_says_why() { new_case; add_check 1   # core review #4: the check's own words, not an empty journal
+  sed -i '2i echo "repository password does not match" >&2' "$PKG/config/check.sh"; rc=$(run)
+  ok check-says-why '[ "$rc" = 4 ] && grep -q "repository password does not match" "$T/err" && ! grep -q journalctl "$T/err"'; }
+# core review #5: a unit that will not start ends in setup.sh's own message and exit 4, not a bare exit 1.
+test_start_failure_exits_4() { new_case; export STUB_START_FAIL=hello.service; rc=$(run)
+  ok start-fail '[ "$rc" = 4 ] && grep -q "did not start" "$T/err" && grep -q "journalctl --user -u hello.service" "$T/err" && grep -q "setup.sh again" "$T/err"'; }
 # Optional asked secrets (a push URL): left empty, nothing is created and nothing fails.
 test_optional_secret_empty() { new_case
   sed -i "s/^QH_SECRETS_ASK=.*/QH_SECRETS_ASK='hello_push'/" "$PKG/quadlethub.env"; echo "QH_SECRETS_OPTIONAL='hello_push'" >> "$PKG/quadlethub.env"; rc=$(run)
