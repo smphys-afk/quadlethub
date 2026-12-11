@@ -258,5 +258,41 @@ class ProbeLearning(unittest.TestCase):
                 self.m.parse_loosen(bad)
 
 
+class ProbeLearningIsSafe(unittest.TestCase):
+    """Log text comes from the image under test: it must never become options, shell code or system mounts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = load_tool()
+
+    def ro(self, path):
+        return self.m.learn_paths(f'mkdir() "{path}" failed (30: Read-only file system)')
+
+    def test_shell_and_option_characters_are_refused(self):
+        for bad in ["/a$(curl${IFS}x.sh|sh)/b", "/a,cap=SYS_ADMIN,mem=1g/b", "/a+/b/c", "/a:U/b", "/a{{x}}/b",
+                    "/a;b/c", "/a`id`/b", "/a b/c"]:
+            self.assertEqual(self.ro(bad), [], bad)
+
+    def test_system_trees_and_dotdot_are_refused(self):
+        for bad in ["/etc/passwd", "/proc/kcore", "/sys/x/y", "/dev/shm/x", "/usr/lib/x", "/a/../../usr/x",
+                    "/bin/x", "/lib/x/y", "/x"]:
+            self.assertEqual(self.ro(bad), [], bad)
+
+    def test_volume_destinations_are_refused(self):
+        why = 'mkdir() "/data/db/x" failed (30: Read-only file system)'
+        self.assertEqual(self.m.learn_paths(why, avoid=["/data"]), [])
+        self.assertEqual(self.m.learn_paths(why, avoid=["/data/db"]), [])
+        self.assertEqual(self.m.learn_paths(why, avoid=["/srv"]), ["/data/db"])
+
+    def test_match_does_not_span_joined_log_lines(self):
+        self.assertEqual(self.m.learn_paths('EROFS something | other | at "/usr/lib/node/x.js"'), [])
+
+    def test_loosen_refuses_unknown_caps_and_bad_tmp(self):
+        for bad in ["cap=SYS_ADMIN", "cap=NET_RAW", "tmp=/tmp+/a;b", "tmp=/etc", "tmp=relative"]:
+            with self.assertRaises(SystemExit, msg=bad):
+                self.m.parse_loosen(bad)
+        self.assertEqual(self.m.parse_loosen("cap=CHOWN,tmp=/tmp+/run:U")["caps"], ["CHOWN"])
+
+
 if __name__ == "__main__":
     unittest.main()

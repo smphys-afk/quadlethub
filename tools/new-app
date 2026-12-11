@@ -130,8 +130,15 @@ def parse_loosen(text):
             p["user"] = None if tok[5:] == "img" else tok[5:]
         elif tok.startswith("tmp="):
             p["tmp"] = tok[4:].split("+")
+            for t in p["tmp"]:
+                if not tmpfs_ok(t[:-2] if t.endswith(":U") else t):
+                    sys.exit(f"--loosen tmp: '{t}' is not allowed (plain absolute path, optional :U, no system folder)")
         elif tok.startswith("cap="):
             p["caps"] = tok[4:].split("+")
+            for c in p["caps"]:
+                if c not in CAPS:
+                    sys.exit(f"--loosen cap: '{c}' is not one probe grants ({', '.join(CAPS)}); "
+                             "anything else goes into the unit by hand, with its reason in the README")
         elif tok.startswith("mem="):
             p["mem"] = tok[4:]
         elif tok.startswith("pids="):
@@ -177,17 +184,36 @@ def podman_flags(prof):
 
 # A failed start that names a path it could not write: nginx `mkdir() "/p" failed (30: Read-only file
 # system)`, `(13: Permission denied)`, Node `EROFS: read-only file system, open '/p'`.
+# The log is the image's own output, so it is untrusted: a learned path must be a plain absolute path
+# (no shell or --loosen characters, no ..), outside system trees and volumes. Matches stay on one log line.
 _PATH_ERR = re.compile(r"""["'](/[^"'\s]+)["']\)? failed \((?:30: Read-only file system|13: Permission denied)\)"""
-                       r"""|(?:EROFS|EACCES)[^'"]*['"](/[^'"\s]+)['"]""")
+                       r"""|(?:EROFS|EACCES)[^'"|\n]{0,80}['"](/[^'"\s]+)['"]""")
+SAFE_PATH = re.compile(r"^(/[A-Za-z0-9._-]+)+$")
+SYSTEM_TREES = ("/proc", "/sys", "/dev", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/boot")
+NOT_WHOLE = ("/", "/var", "/opt", "/srv", "/home")  # a tmpfs over these hides too much
 
 
-def learn_paths(why):
+def _under(path, top):
+    return path == top or path.startswith(top.rstrip("/") + "/")
+
+
+def tmpfs_ok(path):
+    """A folder that may become a tmpfs: plain absolute path, no . or .., not a system tree."""
+    return (bool(SAFE_PATH.match(path)) and not any(x in (".", "..") for x in path.split("/"))
+            and path not in NOT_WHOLE and not any(_under(path, t) for t in SYSTEM_TREES))
+
+
+def learn_paths(why, avoid=()):
     """Folders to offer as writable tmpfs: the parent of each path a failed start could not write.
-    Top-level folders (/, /x's parent) are never offered: that is the whole filesystem."""
+    Never a folder at, under or above a volume destination in `avoid` (data would vanish or be hidden)."""
     out = []
     for m in _PATH_ERR.finditer(why or ""):
-        parent = os.path.dirname((m.group(1) or m.group(2)).rstrip("/"))
-        if parent.count("/") >= 1 and parent != "/" and parent not in out:
+        raw = m.group(1) or m.group(2)
+        if not SAFE_PATH.match(raw):
+            continue
+        parent = os.path.dirname(raw)
+        if (tmpfs_ok(parent) and parent not in out
+                and not any(_under(parent, v) or _under(v, parent) for v in avoid)):
             out.append(parent)
     return out
 
@@ -626,6 +652,7 @@ def cmd_probe(a):
         if a.with_:
             time.sleep(a.dep_wait)
         vol_map = make_vols(s)
+        vol_dsts = [d for _, d, _ in s["vols"]]
 
         def trial(prof):
             cname = f"{net}-{s['name']}-t"
@@ -674,6 +701,7 @@ def cmd_probe(a):
         learned = []  # folders that failed starts named as unwritable; offered as tmpfs owned by the user
         for caps in ([], CAPS):
             for label, p in ladder:
+                rung_start, just_added = list(learned), []
                 for _ in range(6):  # one retry per newly learned folder, bounded
                     prof = {**BASE, **p, "caps": caps, "lowport": lowport,
                             "tmp": [f"{t}:U" if t in learned else t for t in p["tmp"]] +
@@ -684,14 +712,20 @@ def cmd_probe(a):
                     ok, why = trial(prof)
                     log("   -> running" if ok else f"   -> failed: {why}")
                     # a folder already offered (/run) can still be unwritable: it then becomes user-owned
-                    new = [x for x in learn_paths(why) if x not in learned]
+                    named = learn_paths(why, avoid=vol_dsts)
+                    if not ok and any(x in named for x in just_added):
+                        log("   -> the new folder did not help; this rung keeps failing")
+                        break
+                    new = [x for x in named if x not in learned]
                     if ok or not new:
                         break
                     learned += new
+                    just_added = new
                     log(f"   -> learned: {' '.join(new)} must be writable; retrying with just that")
                 if ok:
                     found = prof
                     break
+                learned = rung_start  # guesses from a rung that never started do not carry over
             if found:
                 break
         if found and found["caps"]:
@@ -703,6 +737,14 @@ def cmd_probe(a):
                 log("   -> still running, not needed" if ok else "   -> needed")
                 if ok:
                     found = trial_prof
+        for t in [t for t in (found or {}).get("tmp", []) if t.endswith(":U")]:
+            trial_prof = {**found, "tmp": [x for x in found["tmp"] if x != t]}
+            trials += 1
+            log(f"trial {trials}: prune writable {t[:-2]}")
+            ok, why = trial(trial_prof)
+            log("   -> still running, not needed" if ok else "   -> needed")
+            if ok:
+                found = trial_prof
         if found and found["lowport"] and "NET_BIND_SERVICE" not in found["caps"]:
             trials += 1
             log(f"trial {trials}: prune lowport={found['lowport']}")
@@ -721,7 +763,8 @@ def cmd_probe(a):
         if found["user"] == "0":
             log("  note: root inside the container is still your unprivileged user on the host (rootless).")
         src = f"--image {a.image}" if a.image else f"--compose {a.compose}"
-        log(f"\n  tools/new-app gen --id ID {src} --port HOST:CONTAINER --loosen {a.service}:{loosen_text(found)}")
+        log(f"\n  tools/new-app gen --id ID {src} --port HOST:CONTAINER --loosen "
+            f"{shlex.quote(a.service + ':' + loosen_text(found))}")
         return 0
     finally:
         for n in names:
