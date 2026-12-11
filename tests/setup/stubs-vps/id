@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# id -nG NAME / id -u NAME from the fake files; anything else -> the real id.
+if [ "${1:-}" = -nG ] && [ -n "${2:-}" ]; then
+  line=$(grep -m1 "^$2:" "$QH_ETC/passwd") || { echo "id: '$2': no such user" >&2; exit 1; }
+  gs=$(awk -F: -v u="$2" '{n=split($4,m,","); for(i=1;i<=n;i++) if(m[i]==u) print $1}' "$QH_ETC/group" | tr '\n' ' ')
+  echo "$2 $gs"; exit 0; fi
+if [ "${1:-}" = -u ] && [ -n "${2:-}" ]; then
+  line=$(grep -m1 "^$2:" "$QH_ETC/passwd") || exit 1; echo "$line" | cut -d: -f3; exit 0; fi
+exec /usr/bin/id "$@"

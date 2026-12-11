@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+echo "usermod $*" >> "$STUB_LOG"
+while [ $# -gt 1 ]; do
+  case "$1" in
+    --add-subuids) r=$2; echo "${*: -1}:${r%-*}:$(( ${r#*-} - ${r%-*} + 1 ))" >> "$QH_ETC/subuid"; shift 2 ;;
+    --add-subgids) r=$2; echo "${*: -1}:${r%-*}:$(( ${r#*-} - ${r%-*} + 1 ))" >> "$QH_ETC/subgid"; shift 2 ;;
+    *) shift ;;
+  esac
+done

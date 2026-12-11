@@ -8,7 +8,7 @@ fails=0; passed=0
 
 new_case() {   # $1 = extra JSON for values; sets PKG, HOME, STUB_* for one test
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; mkdir -p "$HOME"; : > "$STUB_LOG"
-  unset XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
+  unset QH_ETC STUB_NEWT STUB_NEWT_ACTIVE STUB_EXEC_FAIL XDG_CONFIG_HOME STUB_PODMAN_VERSION STUB_TRAEFIK STUB_ACTIVE STUB_LINGER STUB_SS STUB_HTTP_CODE QH_FAKE_UID QH_NONINTERACTIVE
   unset STUB_START_FAIL STUB_PULL_FAILS STUB_QUADLET_FAIL QH_PULL_TRIES STUB_HTTP_BODY STUB_MISSING_UNIT STUB_TRAEFIK_NETS STUB_INSPECT_CHUNKED
   export QH_NONINTERACTIVE=1 QH_HEALTH_TIMEOUT=3 QH_FAKE_UID=1000 QH_QUADLET="$STUBS/quadlet" QH_PULL_TIMEOUT=5
   echo "{\"tz\":\"UTC\",\"port\":8999,\"mem\":\"64m\"${1:+,$1}}" > "$T/values.json"
@@ -261,6 +261,69 @@ test_traefik_leaves_when_listed_first() { new_case '"traefik":true,"subdomain":"
   export STUB_TRAEFIK_NETS="hello traefik podman" STUB_INSPECT_CHUNKED=1; : > "$STUB_LOG"
   rc=$(cd "$PKG" && PATH="$ROOT/tests/setup/stubs-uutils:$STUBS:$PATH" ./setup.sh --uninstall --purge >"$T/out" 2>"$T/err"; echo $?)
   ok leave-listed-first '[ "$rc" = 0 ] && grep -q "podman network disconnect hello traefik" "$STUB_LOG" && ! grep -q "write error" "$T/err"'; }
+
+# The VPS path: a VPS entry (QH_VPS=1) installs only after vps-prep.sh ran for THIS user.
+vps_case() { new_case; sed -i "s|^QH_VPS=.*|QH_VPS='1'|" "$PKG/quadlethub.env"; export QH_ETC="$T/etc"; mkdir -p "$QH_ETC/quadlethub"; }
+test_vps_needs_prep() { vps_case; rc=$(run)
+  ok vps-noprep '[ "$rc" = 2 ] && grep -q "run vps-prep.sh first" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_vps_wrong_user() { vps_case; printf 'user=someoneelse\nuid=4242\n' > "$QH_ETC/quadlethub/vps-prep.done"; rc=$(run)
+  ok vps-wronguser '[ "$rc" = 2 ] && grep -q "someoneelse" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_vps_prepared() { vps_case; printf 'user=%s\nuid=%s\n' "$(id -un)" "$(id -u)" > "$QH_ETC/quadlethub/vps-prep.done"; rc=$(run)
+  ok vps-ok '[ "$rc" = 0 ]'; }
+test_home_app_ignores_prep() { new_case; export QH_ETC="$T/etc"; rc=$(run); ok home-noprep '[ "$rc" = 0 ]'; }
+
+# config/post-start.sh: runs once the app is healthy (Pangolin: staging certificate -> real one).
+add_post_start() {   # $1 = exit code of the hook
+  mkdir -p "$PKG/config"
+  printf '#!/usr/bin/env bash\necho "poststart app=$QH_APP units=$QH_UNITS" >> "$STUB_LOG"\nexit %s\n' "$1" > "$PKG/config/post-start.sh"
+  chmod 755 "$PKG/config/post-start.sh"; }
+test_post_start_runs_after_health() { new_case; add_post_start 0; rc=$(run)
+  ok poststart '[ "$rc" = 0 ] && grep -q "^poststart app=hello units=$PKG/units$" "$STUB_LOG"'
+  ok poststart-after-health '[ "$(grep -n "^curl" "$STUB_LOG" | tail -1 | cut -d: -f1)" -lt "$(grep -n "^poststart" "$STUB_LOG" | cut -d: -f1)" ]'
+  ok poststart-then-running 'grep -q "is running" "$T/out"'; }
+test_post_start_failure_keeps_units() { new_case; add_post_start 1; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok poststart-fail '[ "$rc" = 4 ] && grep -q "after-start step failed" "$T/err" && [ -f "$U/hello/hello.container" ] && ! grep -q "is running" "$T/out"'; }
+
+# Behind Pangolin: Newt joins the app's network (drop-in), the app's private resource goes into Newt's
+# blueprint, Newt restarts to apply it, and health is checked from inside Newt (no port is published).
+PG='"pangolin":true,"subdomain":"hi","domain":"vps.example.com"'
+BP() { echo "$HOME/.config/quadlethub/newt/blueprints/blueprint.yaml"; }
+test_pangolin_needs_newt() { new_case "$PG"; rc=$(run)
+  ok pg-neednewt '[ "$rc" = 2 ] && grep -q "install the Newt entry first" "$T/err" && ! grep -q "secret create" "$STUB_LOG"'; }
+test_pangolin_install() { new_case "$PG"; export STUB_NEWT=1; rc=$(run); U="$HOME/.config/containers/systemd"
+  ok pg-dropin '[ "$rc" = 0 ] && grep -q "^Network=hello.network$" "$U/newt.container.d/hello.conf"'
+  ok pg-blueprint 'head -5 "$(BP)" | grep -q "^private-resources:$" && grep -q "^  hello:$" "$(BP)" && grep -q "full-domain: hi.vps.example.com" "$(BP)"'
+  ok pg-restart 'grep -q "^systemctl --user restart newt.service" "$STUB_LOG"'
+  ok pg-no-traefik '[ ! -e "$U/traefik.container.d/hello.conf" ] && ! grep -qE "traefik.service|inspect traefik|network connect .* traefik" "$STUB_LOG"'
+  ok pg-health 'grep -q "^podman exec newt wget -q -O - -T 5 http://hello:8080/$" "$STUB_LOG"'
+  ok pg-url 'grep -q "https://hi.vps.example.com" "$T/out"'; }
+test_pangolin_unhealthy() { new_case "$PG"; export STUB_NEWT=1 STUB_EXEC_FAIL=newt; rc=$(run)
+  ok pg-unhealthy '[ "$rc" = 4 ]'; }
+test_pangolin_rerun_same_blueprint_no_restart() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; : > "$STUB_LOG"; export STUB_ACTIVE=1 STUB_NEWT_ACTIVE=1; rc=$(run --yes)
+  ok pg-rerun '[ "$rc" = 0 ] && ! grep -q "restart newt.service" "$STUB_LOG"'; }
+test_pangolin_uninstall() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; U="$HOME/.config/containers/systemd"; : > "$STUB_LOG"
+  export STUB_NEWT_ACTIVE=1; rc=$(run --uninstall --purge)
+  ok pg-un '[ "$rc" = 0 ] && [ ! -e "$U/newt.container.d/hello.conf" ] && [ ! -e "$HOME/.config/quadlethub/newt/apps/hello.yaml" ]'
+  ok pg-un-bp '! grep -q "hello" "$(BP)" && grep -q "^private-resources: {}$" "$(BP)"'
+  ok pg-un-restart-before-net '[ "$(grep -n "restart newt.service" "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n "network rm -f hello" "$STUB_LOG" | cut -d: -f1)" ]'; }
+# Review C1: the drop-in makes Newt Require the app's network unit, so Newt must let go (drop-in gone,
+# daemon-reload, restart) BEFORE the app's units stop, or stopping the network stops Newt too.
+test_pangolin_uninstall_newt_lets_go_first() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; : > "$STUB_LOG"
+  export STUB_NEWT_ACTIVE=1; rc=$(run --uninstall)
+  r=$(grep -n "restart newt.service" "$STUB_LOG" | head -1 | cut -d: -f1); s=$(grep -n "stop hello-network.service" "$STUB_LOG" | head -1 | cut -d: -f1)
+  d=$(grep -n "daemon-reload" "$STUB_LOG" | head -1 | cut -d: -f1)
+  ok pg-un-letgo '[ "$rc" = 0 ] && [ -n "$r" ] && [ -n "$s" ] && [ "$d" -lt "$r" ] && [ "$r" -lt "$s" ]'; }
+# Review Focus 5: Newt stopped during uninstall: nothing to restart, the network still goes.
+test_pangolin_uninstall_newt_stopped() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null; : > "$STUB_LOG"; export STUB_NEWT_ACTIVE=0; rc=$(run --uninstall --purge)
+  ok pg-un-stopped '[ "$rc" = 0 ] && ! grep -q "restart newt.service" "$STUB_LOG" && grep -q "network rm -f hello" "$STUB_LOG" && ! grep -q "hello" "$(BP)"'; }
+test_plain_after_pangolin_drops_resource() { new_case "$PG"; export STUB_NEWT=1; run >/dev/null
+  node "$ROOT/tools/render-cli.mjs" --app hello --values <(echo '{"tz":"UTC","port":8999,"mem":"64m"}') --out "$T/pkg2" >/dev/null; PKG="$T/pkg2/hello"
+  : > "$STUB_LOG"; export STUB_NEWT_ACTIVE=1; rc=$(run --yes); U="$HOME/.config/containers/systemd"
+  ok pg-to-plain '[ "$rc" = 0 ] && [ ! -e "$U/newt.container.d/hello.conf" ] && ! grep -q "hello" "$(BP)" && grep -q "restart newt.service" "$STUB_LOG"'; }
+# The Newt entry itself: an empty blueprint exists before Newt first starts (its folder is mounted).
+test_newt_entry_blueprint() { new_case; echo '{"tz":"UTC","mem":"128m","domain":"vps.example.com"}' > "$T/nv.json"
+  node "$ROOT/tools/render-cli.mjs" --app newt --values "$T/nv.json" --out "$T/pkgn" >/dev/null; PKG="$T/pkgn/newt"
+  export STUB_NEWT_ACTIVE=1 QH_SECRET_newt_id=test-id QH_SECRET_newt_secret=test-secret; rc=$(run); unset QH_SECRET_newt_id QH_SECRET_newt_secret; ok newt-bp '[ "$rc" = 0 ] && grep -q "^private-resources: {}$" "$(BP)"'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "setup.sh tests: $passed passed, $fails failed"

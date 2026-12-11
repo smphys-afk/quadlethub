@@ -23,5 +23,6 @@ const out = join(here, '..', 'src', 'data');
 await mkdir(out, { recursive: true });
 await writeFile(join(out, 'catalog.json'), JSON.stringify(buildCatalogJson(apps, { includeHidden: fixtures }), null, 2) + '\n');
 // The Why page's hardening numbers: the real catalog only, never the test fixtures.
-await writeFile(join(out, 'security.json'), JSON.stringify(securityFacts(await loadCatalog(join(root, 'catalog'))), null, 2) + '\n');
+// The Why page's numbers: listed apps only (a hidden entry is not released yet).
+await writeFile(join(out, 'security.json'), JSON.stringify(securityFacts((await loadCatalog(join(root, 'catalog'))).filter((a) => !a.hidden)), null, 2) + '\n');
 console.log(`catalog.json: ${apps.length} apps${fixtures ? ' (with fixtures)' : ''}`);

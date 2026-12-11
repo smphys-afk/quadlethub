@@ -2,11 +2,15 @@
 import { render, RenderError, validateValue } from "./render.mjs";
 
 const UNIT = /\.(container|network|volume|pod|kube|build|image)$/;
+// What a VPS entry's zip carries besides its own files: the one-time root step and what it installs.
+export const VPS_FILES = ["vps-prep.sh", "redirect.sh", "vps/fail2ban-pangolin-filter.conf", "vps/fail2ban-pangolin-jail.conf"];
 
 // The fields every app's form has, before the app's own fields and members.
-export function commonFields(app, traefik) {
-  const f = [{ id: "tz", type: "tz", required: true }, { id: "mem", type: "mem", required: true }, { id: "traefik", type: "bool" }];
-  if (app.port && !traefik) f.push({ id: "port", type: "port", required: true });
+export function commonFields(app, traefik, pangolin = false) {
+  const f = [{ id: "tz", type: "tz", required: true }, { id: "mem", type: "mem", required: true }, { id: "traefik", type: "bool" },
+    { id: "pangolin", type: "bool" }];
+  if (app.port && !traefik && !pangolin) f.push({ id: "port", type: "port", required: true });
+  if (pangolin) f.push({ id: "subdomain", type: "subdomain", required: true }, { id: "domain", type: "domain", required: true });
   if (traefik) {
     f.push({ id: "subdomain", type: "subdomain", required: true }, { id: "domain", type: "domain", required: true },
       // The port Traefik answers HTTPS on; 443 is fine when the user lowered the unprivileged port start.
@@ -18,8 +22,10 @@ export function commonFields(app, traefik) {
 }
 
 function collect(app, values) {
-  const traefik = validateValue({ type: "bool" }, values.traefik === true ? "true" : values.traefik).value === true;
-  const fields = [...commonFields(app, traefik), ...(app.fields ?? []),
+  const flag = (k) => validateValue({ type: "bool" }, values[k] === true ? "true" : values[k]).value === true;
+  const traefik = flag("traefik"), pangolin = flag("pangolin");
+  if (traefik && pangolin) throw new RenderError("choose Traefik or Pangolin, not both");
+  const fields = [...commonFields(app, traefik, pangolin), ...(app.fields ?? []),
     ...(app.members ?? []).map((m) => ({ id: m.id, type: "bool" }))];
   const vars = { app: app.id, acme: values.acme !== false, https_port: 8443, http_port: 8000, clean_urls: false, port: app.port?.host ?? "",
     subdomain: "", domain: "" };
@@ -41,8 +47,13 @@ function collect(app, values) {
   vars.duckdns = Boolean(vars.domain) && !vars.cloudflare;
   vars.dns_provider = vars.cloudflare ? "cloudflare" : "duckdns";
   vars.base_domain = vars.cloudflare ? vars.domain : vars.domain ? `${vars.domain}.duckdns.org` : "";
+  // Behind Pangolin is "behind a proxy" for the templates ({{#traefik}}: no published port, the proxy joins
+  // the app's network); vars.via says which proxy. Pangolin serves https://<subdomain>.<domain>, no port.
+  vars.via = vars.pangolin ? "pangolin" : vars.traefik ? "traefik" : "";
+  if (vars.pangolin) Object.assign(vars, { traefik: true, clean_urls: true, https_port: 443 });
+  if (app.vps && vars.traefik) throw new RenderError(`${app.name} is a VPS entry: it is its own front door, not behind the home Traefik`);
   if (app.requires_https && !vars.traefik) {
-    throw new RenderError(`${app.name} needs HTTPS (browsers require it for its logins), so it must run behind Traefik`);
+    throw new RenderError(`${app.name} needs HTTPS (browsers require it for its logins), so it must run behind Traefik or Pangolin`);
   }
   // The exact origin the browser will show (no ":443"), for apps that bind passkeys or links to it.
   vars.public_url = vars.traefik ? httpsUrl(vars) : "";
@@ -90,6 +101,24 @@ ${routers}  services:
 ${services}`;
 }
 
+// This app's private resources (it, and each checked pod member with a web page), as lines under
+// "private-resources:" in Newt's blueprint (setup.sh joins every app's into one file). No "sites": a
+// blueprint applied by a site belongs to that site. Who may use them: roles/users in the dashboard.
+function blueprint(app, vars) {
+  const entries = [{ key: app.id, name: app.name, host: hostname(vars), port: app.port.container },
+    ...(app.members ?? []).filter((m) => m.port && vars[m.id])
+      .map((m) => ({ key: `${app.id}-${m.id}`, name: m.name ?? m.id, host: hostname({ ...vars, subdomain: m.id }), port: m.port.container }))];
+  return entries.map((e) => `  ${e.key}:
+    name: ${JSON.stringify(e.name)}
+    mode: http
+    destination: ${app.service}
+    destination-port: ${e.port}
+    full-domain: ${e.host}
+    ssl: true
+    scheme: http
+`).join("");
+}
+
 function envFile(app, vars, out = {}) {
   // Backups: the volumes this download installs (minus the app's skip list) and its database dumps.
   const skip = new Set(app.backup?.skip ?? []);
@@ -117,9 +146,13 @@ function envFile(app, vars, out = {}) {
     QH_HEALTH_PATH: app.port?.path ?? "/",
     QH_HEALTH_EXPECT: app.port?.expect ?? "",
     QH_URL: url,
-    QH_TRAEFIK: vars.traefik ? "1" : "0",
-    QH_HOSTNAME: vars.traefik ? hostname(vars) : "",
-    QH_HTTPS_PORT: vars.traefik ? vars.https_port : "",
+    QH_TRAEFIK: vars.via === "traefik" ? "1" : "0",
+    // Behind Pangolin: Newt joins the app's network, a blueprint makes it a private resource.
+    QH_PANGOLIN: vars.via === "pangolin" ? "1" : "0",
+    // A VPS entry installs only after vps-prep.sh ran for the user installing it.
+    QH_VPS: app.vps ? "1" : "0",
+    QH_HOSTNAME: vars.via === "traefik" ? hostname(vars) : "",
+    QH_HTTPS_PORT: vars.via === "traefik" ? vars.https_port : "",
     QH_SECRETS_GEN: gen.map((s) => `${sname(s)}:${s.generate}${s.charset === "hex" ? ":hex" : ""}`).join(" "),
     QH_SECRETS_ASK: ask.map(sname).join(" "),
     QH_SECRETS_OPTIONAL: ask.filter((s) => s.optional).map(sname).join(" "),
@@ -138,7 +171,8 @@ function envFile(app, vars, out = {}) {
   return "# Written by QuadletHub; read by setup.sh.\n" + Object.entries(lines).map(([k, v]) => `${k}=${q(v)}`).join("\n") + "\n";
 }
 
-export function buildPackage(app, values, setupSh) {
+// vpsFiles: VPS_FILES name -> content (the site and render-cli read them from core/); only VPS entries use it.
+export function buildPackage(app, values, setupSh, vpsFiles = {}) {
   const vars = collect(app, values);
   const id = app.id;
   const skip = new Set((app.files ?? []).filter((f) => f.when && !vars[f.when]).map((f) => f.path));
@@ -151,9 +185,19 @@ export function buildPackage(app, values, setupSh) {
     else if (/^qh-.+\.(service|timer)$/.test(name)) out[`${id}/systemd/${name}`] = body;
     else out[`${id}/config/${name.replace(/\.tmpl$/, "")}`] = body;
   }
-  if (vars.traefik && app.port) {
+  if (vars.via === "traefik" && app.port) {
     out[`${id}/traefik/traefik.container.d/${id}.conf`] = `[Container]\nNetwork=${id}.network\n`;
     out[`${id}/traefik/dynamic/${id}.yml`] = route(app, vars);
+  }
+  if (vars.via === "pangolin" && app.port) {
+    out[`${id}/newt/newt.container.d/${id}.conf`] = `[Container]\nNetwork=${id}.network\n`;
+    out[`${id}/newt/blueprints/${id}.yaml`] = blueprint(app, vars);
+  }
+  if (app.vps) {
+    for (const f of VPS_FILES) {
+      if (typeof vpsFiles[f] !== "string") throw new RenderError(`internal: ${f} is missing from this VPS download`);
+      out[`${id}/${f}`] = vpsFiles[f];
+    }
   }
   out[`${id}/quadlethub.env`] = envFile(app, vars, out);
   out[`${id}/setup.sh`] = setupSh;

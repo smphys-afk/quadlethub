@@ -1,0 +1,32 @@
+# Gerbil: the WireGuard server that Newt (sites) and the Pangolin client apps connect to.
+[Unit]
+Description=Gerbil (QuadletHub)
+After=pangolin.service
+Requires=pangolin.service
+
+[Container]
+Image=docker.io/fosrl/gerbil:1.6.1@sha256:03f61662b13d711e2c5f54238deaafe898a718d72dcec38cf0041ad4b932d9d2
+ContainerName=gerbil
+Pod=pangolin.pod
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+# Gerbil creates the WireGuard interface (wg0) and its routes inside the pod: that needs NET_ADMIN, in
+# the pod's own network namespace only (rootless: never the host's). Nothing else. The kernel module
+# itself is loaded by vps-prep.sh (a container cannot, and SYS_MODULE is never given).
+AddCapability=NET_ADMIN
+NoNewPrivileges=true
+PodmanArgs=--memory=128m --pids-limit=100
+Environment=TZ={{tz}}
+# Its WireGuard private key, made on first start.
+Volume=pangolin-gerbil.volume:/var/config
+# Gerbil's SNI proxy defaults to 8443, which is Traefik's port in this pod: move it to 8444 (not published).
+Exec=--reachableAt=http://localhost:3004 --generateAndSaveKeyTo=/var/config/key --remoteConfig=http://localhost:3001/api/v1/ --sni-port=8444 --local-proxy-port=8443
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

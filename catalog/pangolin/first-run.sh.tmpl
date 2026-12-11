@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# QuadletHub, before anything is installed: catch the usual reasons the first certificate would fail
+# (Let's Encrypt then refuses the name for about an hour). Nothing is installed if this fails.
+#   - Cloudflare: the token must be valid (Cloudflare's own token check; no change is made).
+#   - DNS: pangolin.<domain> must resolve; another address than this machine's is only a warning
+#     (a VPS behind NAT is fine).
+# QH_SKIP_PREFLIGHT=1 ./setup.sh skips it (for example when Cloudflare's API is down).
+set -uo pipefail
+{{#acme}}
+host="pangolin.{{base_domain}}"
+if [ -n "${QH_SKIP_PREFLIGHT:-}" ]; then echo "==> Pre-flight check skipped (QH_SKIP_PREFLIGHT)."; exit 0; fi
+fail() { echo "Pre-flight check: $*" >&2; exit 1; }
+{{#cloudflare}}
+fmt='{''{.SecretData}''}'
+token=$(podman secret inspect --showsecret --format "$fmt" pangolin_cloudflare_token 2>/dev/null) ||
+  fail "the Cloudflare token secret is missing; run ./setup.sh again"
+# The token goes in curl's config on stdin, never on the command line (other users can read that).
+answer=$(printf 'header = "Authorization: Bearer %s"\nurl = "https://api.cloudflare.com/client/v4/user/tokens/verify"\n' "$token" |
+  curl -sS --max-time 15 -K-) || fail "could not reach Cloudflare to check the token. Try again, or skip the check once: QH_SKIP_PREFLIGHT=1 ./setup.sh"
+unset token
+if ! grep -q '"success":true' <<< "$answer"; then
+  why=$(sed -n 's/.*"message":"\([^"]*\)".*/\1/p' <<< "$answer" | head -1)
+  fail "Cloudflare does not accept the token (${why:-no reason given}). Make a new one (Zone > Zone > Read and Zone > DNS > Edit, this zone only), then: podman secret rm pangolin_cloudflare_token && ./setup.sh"
+fi
+echo "==> Cloudflare accepts the DNS token."
+{{/cloudflare}}
+addr=$(getent ahostsv4 "$host" | awk '{print $1; exit}')
+[ -n "$addr" ] || fail "$host does not resolve. Add two DNS-only records pointing at this VPS: {{base_domain}} and *.{{base_domain}} (README), wait a minute, run ./setup.sh again"
+if ip -4 -o addr show scope global 2>/dev/null | grep -q "inet $addr/"; then
+  echo "==> $host points at this machine ($addr)."
+else
+  echo "NOTE: $host points at $addr, which is not an address of this machine. Fine behind NAT (the"
+  echo "      provider forwards it here); otherwise fix the DNS records before Let's Encrypt tries."
+fi
+{{/acme}}
+exit 0

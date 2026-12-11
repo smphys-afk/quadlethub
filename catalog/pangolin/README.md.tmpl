@@ -1,0 +1,93 @@
+# Pangolin on your VPS (QuadletHub)
+
+Your VPS's front door. Your own devices reach private apps through the **Pangolin client**: on a VPS
+app, or at home through Newt, with no port open at home. Later you can publish sites behind Pangolin's
+login and 2FA. Dashboard: **https://pangolin.{{base_domain}}**.
+
+This runs **Pangolin Enterprise Edition**. Its README says: "Enterprise Edition - Open-core, and
+licensed under Fossorial Commercial License. Free for personal and hobbyist use, and for businesses
+making less than $100K USD gross annual revenue." Licence: https://pangolin.net/fcl. The Community
+Edition is AGPL-3 (https://github.com/fosrl/pangolin).
+
+## Before you run setup.sh
+
+1. **A VPS** with Debian 13 or Ubuntu 26.04, at least 1 GB of RAM, and a public IPv4 address.
+2. **A domain.** A cheap one is fine: numeric names like `1234567.xyz` often cost a dollar or two a
+   year. Its DNS must be on Cloudflare{{#duckdns}} (or use your DuckDNS name, as you did){{/duckdns}}.
+3. **Two DNS records** pointing at your VPS's public address, **DNS only** (on Cloudflare: grey cloud,
+   not orange: Cloudflare's proxy breaks WireGuard):
+   - `{{base_domain}}` A `<your VPS address>`
+   - `*.{{base_domain}}` A `<your VPS address>` (the wildcard: site names never appear in your DNS)
+4. **The provider's firewall**, if your VPS panel has one: open 22, 80, 443 TCP and 51820, 21820 UDP.
+5. **The one-time root step**, from this folder, as your own sudo user (or as root on a root-only VPS,
+   with `--admin yourname` to also make your login and copy root's SSH keys to it):
+
+       sudo bash vps-prep.sh            # add --dry-run first to see what it changes; --tailscale also installs Tailscale
+
+   It installs Podman, creates the user `quadlethub` that runs Pangolin (no sudo, no password, no SSH keys), turns on
+   the firewall (SSH, 80/443 redirected to 8080/8443, WireGuard 51820/21820 UDP), loads WireGuard, bans
+   addresses after 5 failed Pangolin logins (fail2ban), turns on automatic security updates, and makes
+   SSH key-only when your login has a key. It never changes the SSH port. Run it again any time.
+
+## Install
+
+Copy this folder where `quadlethub` can read it, then run setup.sh **as quadlethub**:
+
+    sudo cp -r . /home/quadlethub/pangolin && sudo chown -R quadlethub: /home/quadlethub/pangolin
+    cd /tmp && sudo -u quadlethub -H env XDG_RUNTIME_DIR=/run/user/$(id -u quadlethub) bash -c 'cd ~/pangolin && ./setup.sh'
+
+Before installing anything it checks {{#cloudflare}}that Cloudflare accepts your token and {{/cloudflare}}that
+`pangolin.{{base_domain}}` resolves, so a typo never reaches Let's Encrypt (which then refuses the name
+for about an hour). It asks for your {{#cloudflare}}Cloudflare API token (Zone > Zone > Read and Zone > DNS > Edit, this zone
+only){{/cloudflare}}{{#duckdns}}DuckDNS token{{/duckdns}}, keeps it as a Podman secret, and prints Pangolin's
+one-time setup token. Then:
+
+1. Open https://pangolin.{{base_domain}}/auth/initial-setup, paste the token, create your admin.
+   The first certificate can take a minute or two; until then the browser warns.
+2. **Turn on 2FA** for your admin at once (your profile, top right).
+3. Make an organisation, then **Sites -> Add Site -> Newt** for each machine that holds apps (this VPS
+   too: see the Newt entry). Keep each site's ID and secret in your password manager.
+4. Install the **Pangolin client** on your phone and laptop (Windows, Mac, Linux, iOS, Android:
+   https://docs.pangolin.net/manage/clients/understanding-clients) and log in to
+   https://pangolin.{{base_domain}}. Private resources then work as if you were at home.
+
+## Who can reach what
+
+- The dashboard's login page is public: the client apps must reach it. It is guarded by your password +
+  2FA, and fail2ban bans an address for an hour (doubling, up to a week) after 5 failed logins in 10
+  minutes. Tailscale addresses are never banned.
+  The ban covers **every port, SSH too**, so mistyping your own password 5 times locks you out for the
+  hour. To get back in sooner, open your provider's web console (or SSH from another address) and run
+  `sudo fail2ban-client set quadlethub-pangolin unbanip YOUR.IP.ADDRESS`.
+- WireGuard (51820, 21820 UDP) is public: it only answers keys Pangolin handed out.
+- Everything else is closed by the firewall.
+
+## Restart
+
+Never restart one of the three containers alone: Gerbil and Traefik depend on Pangolin and fail as
+"dependency". As quadlethub:
+
+    systemctl --user stop gerbil pangolin-traefik pangolin
+    systemctl --user restart pangolin-pod
+    systemctl --user start pangolin gerbil pangolin-traefik
+
+(`./setup.sh` does the same.)
+
+## Your data
+
+- `pangolin-data`: Pangolin's database (users, sites, resources). Back it up.
+- `pangolin-letsencrypt`: certificates (Traefik gets new ones by itself).
+- `pangolin-gerbil`: Gerbil's WireGuard key (sites reconnect by themselves if it changes).
+- The server secret (`pangolin_server_secret`) and DNS token are Podman secrets; `./setup.sh` keeps
+  them on every reinstall.
+
+## Why these settings
+
+- **One pod on pasta:** Pangolin, Gerbil and Traefik talk over localhost, and the visitor's real address
+  reaches Pangolin (for fail2ban and its rules).
+- **Gerbil has NET_ADMIN** (and nothing else): it creates the WireGuard interface inside the pod's own
+  network. Rootless, it cannot touch the VPS's own network.
+- **No SYS_MODULE:** vps-prep.sh loads the WireGuard module at boot instead.
+- **Read-only containers**, no other capabilities, memory and process limits on all three.
+- Until the first certificate exists, Pangolin logs `acmeCertSync: cannot stat path ... acme.json` every
+  few seconds: harmless.

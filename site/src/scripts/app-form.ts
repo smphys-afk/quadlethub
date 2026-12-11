@@ -5,6 +5,7 @@ import { formModel, collectValues, visibleIn } from '../../../core/form.mjs';
 // @ts-expect-error plain JS module shared with Node
 import { buildPackage, buildZip } from '../../../core/package.mjs';
 import setupSh from '../../../core/setup.sh?raw';
+import { vpsFiles } from '../lib/vps-files';
 
 const SAVED_KEY = 'quadlethub-saved';
 
@@ -42,10 +43,12 @@ function init(form: HTMLFormElement) {
     return r;
   };
 
-  const traefikOn = () => {
-    const el = input('traefik');
+  // Which proxy is ticked: Traefik, Pangolin (fields like the subdomain show for either), or none.
+  const checked = (id: string) => {
+    const el = input(id);
     return el ? el.checked : false;
   };
+  const proxyState = () => ({ traefik: checked('traefik'), pangolin: checked('pangolin') });
 
   const tabs = document.getElementById('preview-tabs')!;
   const body = document.getElementById('preview-body')!;
@@ -59,7 +62,7 @@ function init(form: HTMLFormElement) {
   }
 
   function update(showErrors: boolean) {
-    const on = traefikOn();
+    const on = proxyState();
     for (const div of form.querySelectorAll<HTMLElement>('[data-field]')) {
       const f = fields.find((x: any) => x.id === div.dataset.field);
       div.hidden = !visibleIn(f, on);
@@ -81,7 +84,7 @@ function init(form: HTMLFormElement) {
       return null;
     }
     try {
-      files = buildPackage(app, values, setupSh);
+      files = buildPackage(app, values, setupSh, vpsFiles);
     } catch (e) {
       (document.getElementById('form-status') as HTMLElement).textContent = (e as Error).message;
       return null;

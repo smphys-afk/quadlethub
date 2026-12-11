@@ -14,6 +14,7 @@ import catalog from '../../data/catalog.json';
 import { formModel, collectValues } from '../../../../core/form.mjs';
 import { buildPackage } from '../../../../core/package.mjs';
 import { url } from '../../lib/url';
+import { vpsFiles } from '../../lib/vps-files';
 
 export function getStaticPaths() {
   return catalog.apps.map((app: any) => ({ params: { id: app.id }, props: { app } }));
@@ -27,7 +28,7 @@ const raw = Object.fromEntries(fields.map((f: any) => [f.id, f.type === 'bool' ?
 const { values } = collectValues(fields, raw);
 function exampleReadme(): string {
   try {
-    return buildPackage(app, values, '')[`${app.id}/README.md`] ?? '';
+    return buildPackage(app, values, '', vpsFiles)[`${app.id}/README.md`] ?? '';
   } catch {
     return '';
   }
@@ -46,6 +47,7 @@ const armOk = app.arch.includes('arm64');
       <p class="mt-3 max-w-2xl text-lg text-text-muted">{app.description}</p>
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <Badge variant="feature" label={app.category} />
+        {app.vps && <Badge variant="feature" label="VPS" />}
         {armOk ? <Badge variant="ok" label="x86 + ARM" /> : <Badge variant="warn" label="x86 only, sorry: upstream has no ARM image" />}
         {app.min_ram_mb ? <span class="text-xs text-text-muted" title="Memory to set aside for this app on a busy day. It uses less when idle: see the Why page.">RAM budget {app.min_ram_mb} MB</span> : null}
         <a href={app.upstream} class="text-xs text-text-muted underline hover:text-text-base">upstream project</a>

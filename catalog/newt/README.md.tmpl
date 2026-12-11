@@ -1,0 +1,40 @@
+# Newt (QuadletHub)
+
+Connects this machine to your Pangolin at https://pangolin.{{base_domain}}. It dials out (HTTPS, then
+WireGuard UDP 51820), so no port opens {{#on_vps}}on this VPS beyond Pangolin's own{{/on_vps}}{{^on_vps}}at home and your router needs no change{{/on_vps}}.
+
+## Before you run setup.sh
+
+In the Pangolin dashboard: **Sites -> Add Site -> Newt**, name it after this machine. Copy the **ID** and
+the **secret** (shown once; keep both in your password manager). Ignore the docker command it shows.
+
+## Install
+
+    ./setup.sh
+
+It asks for the ID and the secret and keeps them as Podman secrets. Within a minute the site shows
+**Online** in the dashboard.{{#on_vps}} (This is the Pangolin VPS itself: run it as `quadlethub`, like the
+Pangolin entry.){{/on_vps}}
+
+## Apps behind Pangolin
+
+Download an app with **Behind Pangolin** ticked (subdomain + this domain). Its setup.sh:
+
+- publishes no port; Newt joins the app's own network instead (nothing else can reach the app),
+- adds the app to Newt's blueprint (`~/.config/quadlethub/newt/blueprints/blueprint.yaml`), so it appears
+  in the dashboard as a **private resource** at https://<subdomain>.{{base_domain}},
+- restarts Newt (a few seconds) so it applies the change.
+
+Then, in the dashboard, give the resource to the people (roles or users) who may use it. On your phone or
+laptop, the **Pangolin client** opens it as if you were at home. Uninstalling the app removes the
+resource again.
+
+## Why these settings
+
+- Runs as an unprivileged user (65534), read-only, no capabilities, memory and process limits.
+- `DISABLE_SSH=true`: no SSH into this machine through Pangolin.
+- Clients stay on: the Pangolin client apps reach your private resources through this site.
+{{#on_vps}}
+- `AddHost ... host-gateway` and port 8443: a rootless container cannot reach its own host's public
+  address, so Newt talks to Pangolin's pod on this host directly.
+{{/on_vps}}

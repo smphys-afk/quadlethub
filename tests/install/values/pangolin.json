@@ -1,0 +1,1 @@
+{"tz":"UTC","mem":"1g","domain":"vps.example.com","acme":false,"test_probe":{"host":"pangolin.vps.example.com","port":8443,"path":"/api/v1/","expect":"Healthy"}}

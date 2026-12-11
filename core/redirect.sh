@@ -11,6 +11,8 @@
 #   sudo bash redirect.sh --dns               # also 53 -> AdGuard Home's DNS port
 #   sudo bash redirect.sh --user NAME         # whose QuadletHub install (default: the one running sudo)
 #   sudo bash redirect.sh --no-dns            # a rerun keeps DNS and the interface from before; this drops DNS
+#   sudo bash redirect.sh --ports 8080,8443   # the VPS path (vps-prep.sh): these high ports, no Traefik entry
+#   sudo bash redirect.sh --firewall-done     # skip the "allow these ports" hint (vps-prep.sh already did it)
 #   sudo bash redirect.sh --remove            # undo
 #
 # QH_ETC, QH_HOME, QH_SYSNET and QH_FAKE_UID exist only for its tests (sudo clears them anyway).
@@ -26,14 +28,16 @@ conf="$etc/quadlethub/redirect.nft"
 die() { echo "redirect.sh: $1" >&2; exit "${2:-2}"; }
 
 [ "${QH_FAKE_UID:-$(id -u)}" = 0 ] || die "this changes the firewall: run it with sudo" 1
-iface="" dns="" remove=0 user=${SUDO_USER:-}
+iface="" dns="" remove=0 user=${SUDO_USER:-} ports="" fw_done=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --iface) iface="${2:?--iface needs a name}"; shift 2 ;;
     --dns) dns=1; shift ;;
     --no-dns) dns=0; shift ;;
     --user) user="${2:?--user needs a name}"; shift 2 ;;
+    --ports) ports="${2:?--ports needs HTTP,HTTPS}"; shift 2 ;;
     --remove) remove=1; shift ;;
+    --firewall-done) fw_done=1; shift ;;   # the caller (vps-prep.sh) already opened the high ports
     *) die "unknown option $1 (see the top of this file)" ;;
   esac
 done
@@ -56,7 +60,7 @@ fi
 dns=${dns:-0}
 
 home=${QH_HOME:-}
-if [ -z "$home" ]; then
+if [ -z "$home" ] && { [ -z "$ports" ] || [ "$dns" != 0 ]; }; then
   [ -n "$user" ] || die "run it with sudo from your own user, or pass --user NAME"
   home=$(getent passwd "$user" | cut -d: -f6)
   [ -n "$home" ] || die "no user called $user"
@@ -66,7 +70,11 @@ host_port() {   # host_port FILE CONTAINER_PORT -> the host port published for i
   sed -n "s/^PublishPort=\(.*:\)\{0,1\}\([0-9]\{1,5\}\):$2\(\/tcp\)\{0,1\}$/\2/p" "$1" | head -1
 }
 t="$units/traefik/traefik.container" http="" https=""
-if [ -f "$t" ]; then
+if [ -n "$ports" ]; then
+  [[ "$ports" =~ ^([0-9]{4,5}),([0-9]{4,5})$ ]] && [ "${BASH_REMATCH[1]}" -le 65535 ] && [ "${BASH_REMATCH[2]}" -le 65535 ] ||
+    die "--ports wants two high ports, HTTP,HTTPS (e.g. 8080,8443)"
+  http=${BASH_REMATCH[1]} https=${BASH_REMATCH[2]}
+elif [ -f "$t" ]; then
   http=$(host_port "$t" 8000) https=$(host_port "$t" 8443)
   [ -n "$http" ] && [ -n "$https" ] || die "could not read Traefik's ports from $t"
 elif [ "$dns" = 0 ]; then
@@ -169,10 +177,12 @@ systemctl enable quadlethub-redirect.service >/dev/null
 systemctl restart quadlethub-redirect.service
 web=${https:+"80 -> $http, 443 -> $https"}
 echo "Installed: ${web}${web:+${dnsport:+, }}${dnsport:+53 -> $dnsport}${iface:+ (on $iface only)}."
-echo "Your firewall sees the high ports after the redirect, so allow those (if it blocks them):"
-ufw="" fwd=""
-[ -z "$https" ] || { ufw="sudo ufw allow $http,$https/tcp"; fwd="--add-port=$http/tcp --add-port=$https/tcp"; }
-[ -z "$dnsport" ] || { ufw="${ufw:+$ufw && }sudo ufw allow $dnsport"; fwd="${fwd:+$fwd }--add-port=$dnsport/tcp --add-port=$dnsport/udp"; }
-echo "  ufw:       $ufw"
-echo "  firewalld: sudo firewall-cmd --permanent $fwd && sudo firewall-cmd --reload"
+if [ "$fw_done" = 0 ]; then
+  echo "Your firewall sees the high ports after the redirect, so allow those (if it blocks them):"
+  ufw="" fwd=""
+  [ -z "$https" ] || { ufw="sudo ufw allow $http,$https/tcp"; fwd="--add-port=$http/tcp --add-port=$https/tcp"; }
+  [ -z "$dnsport" ] || { ufw="${ufw:+$ufw && }sudo ufw allow $dnsport"; fwd="${fwd:+$fwd }--add-port=$dnsport/tcp --add-port=$dnsport/udp"; }
+  echo "  ufw:       $ufw"
+  echo "  firewalld: sudo firewall-cmd --permanent $fwd && sudo firewall-cmd --reload"
+fi
 echo "Check: sudo nft list table ip quadlethub. Undo: sudo bash redirect.sh --remove"

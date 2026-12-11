@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { loadCatalog } from "./catalog.mjs";
 
 // Changes here can break any app's install, so they select every app.
-const EVERYTHING = [/^core\//, /^catalog\/traefik\//, /^tests\/install\//];
+const EVERYTHING = [/^core\//, /^catalog\/traefik\//, /^catalog\/newt\//, /^tests\/install\//];
 const APP_DIR = /^(?:catalog|tests\/fixtures\/catalog)\/([^/]+)\//;
 
 export function changedApps(paths, allIds) {
@@ -36,6 +36,9 @@ export function installMatrix(apps) {
     for (const arch of app.arch)
       for (const mode of modes(app))
         out.push({ app: app.id, arch, mode });
+  // Behind Pangolin (Newt) is one engine path for every app: the test fixture covers it, on amd64.
+  for (const app of apps)
+    if (app.fixture && app.port && app.arch.includes("amd64")) out.push({ app: app.id, arch: "amd64", mode: "pangolin" });
   return out;
 }
 
@@ -43,7 +46,8 @@ async function main(argv) {
   const root = new URL("..", import.meta.url).pathname;
   const apps = [];
   for (const d of ["catalog", "tests/fixtures/catalog"])
-    if (existsSync(join(root, d))) apps.push(...(await loadCatalog(join(root, d))));
+    if (existsSync(join(root, d)))
+      apps.push(...(await loadCatalog(join(root, d))).map((a) => (d === "catalog" ? a : { ...a, fixture: true })));
   const allIds = apps.map((a) => a.id).sort();
   let ids;
   if (argv.includes("--all")) ids = allIds;

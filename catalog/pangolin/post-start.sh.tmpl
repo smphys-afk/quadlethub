@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# QuadletHub, after Pangolin's own check passed: wait until the dashboard answers through the pod's
+# Traefik too (it loads its plugin after Pangolin is up), then show the one-time setup token Pangolin
+# prints while no admin exists yet. After the first admin exists there is no token: it says nothing.
+set -uo pipefail
+host="pangolin.{{base_domain}}"
+up=0
+for i in $(seq 90); do
+  code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 --resolve "$host:8443:127.0.0.1" "https://$host:8443/api/v1/" || true)
+  if [ "$code" = 200 ]; then up=1; break; fi
+  [ "$i" -lt 90 ] && sleep 1
+done
+[ "$up" = 1 ] || { echo "Pangolin's dashboard does not answer through Traefik. Look at: journalctl --user -u pangolin-traefik -n 50" >&2; exit 1; }
+token=$(podman logs pangolin 2>&1 | sed -n 's/^Token: *\([A-Za-z0-9]*\).*/\1/p' | tail -1)
+[ -z "$token" ] || echo "==> Pangolin's one-time setup token (for the first admin): $token"
+exit 0

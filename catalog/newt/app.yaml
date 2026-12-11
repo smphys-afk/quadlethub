@@ -1,0 +1,24 @@
+id: newt
+name: Newt (Pangolin site)
+description: "Connects this machine to your Pangolin VPS: it dials out, so no port opens here. Apps you download 'Behind Pangolin' become private resources your devices reach through the Pangolin client."
+category: Network
+upstream: https://github.com/fosrl/newt
+arch: [amd64, arm64]
+service: newt
+# No web page of its own: it is up when its service runs (the Pangolin dashboard shows the site Online).
+port: null
+extra_ports: []
+mem: 128m
+min_ram_mb: 64
+requires_https: false
+health: active
+secrets:
+  - {name: id, ask: "Newt ID (Pangolin dashboard: Sites -> Add Site -> Newt)"}
+  - {name: secret, ask: "Newt secret (shown once, next to the ID)"}
+fields:
+  - {id: domain, label: Pangolin domain, type: domain, required: true, help: "the domain you gave the Pangolin entry (vps.example.xyz, or your DuckDNS name); its dashboard is https://pangolin.<domain>"}
+  - {id: on_vps, label: This machine is the Pangolin VPS itself, type: bool, default: false, help: "tick it for Newt on the VPS that runs Pangolin (apps on the VPS); leave it off at home"}
+members: []
+files: []
+hidden: false
+next: "the dashboard (Sites) shows this site Online within a minute. Then download apps with 'Behind Pangolin' ticked."

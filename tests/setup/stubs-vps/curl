@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+echo "curl $*" >> "$STUB_LOG"; out=""; prev=""
+for a; do [ "$prev" = -o ] && out=$a; prev=$a; done
+[ -n "$out" ] && echo "fake download" > "$out"; exit 0

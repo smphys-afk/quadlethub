@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+echo "podman $*" >> "$STUB_LOG"
+[ "$1 $2" = "secret inspect" ] && printf '%s' "cf-test-token"
+exit 0

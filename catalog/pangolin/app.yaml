@@ -1,0 +1,34 @@
+id: pangolin
+name: Pangolin (VPS front door)
+description: "Your VPS's front door: private apps for your own devices through the Pangolin client, public sites behind login and 2FA, and tunnels (Newt) to apps at home, with no open port at home."
+category: Network
+upstream: https://github.com/fosrl/pangolin
+arch: [amd64, arm64]
+service: pangolin
+# The dashboard answers at https://pangolin.<your domain> through the pod's own Traefik; health is
+# Pangolin's own check (its API answers), not a port of ours.
+port: null
+extra_ports:
+  - {host: 8080, container: 8080}
+  - {host: 8443, container: 8443}
+  - {host: 51820, container: 51820, proto: udp}
+  - {host: 21820, container: 21820, proto: udp}
+mem: 1g
+min_ram_mb: 1024
+requires_https: false
+health: container
+vps: true
+front_door: true
+alternative_to: [traefik]
+secrets:
+  # Signs sessions and keys. Read from the environment (SERVER_SECRET), so config.yml holds no secret.
+  - {name: server_secret, generate: 64, charset: hex}
+  - {name: duckdns_token, ask: "DuckDNS token (from duckdns.org, top of the page)", when: duckdns}
+  - {name: cloudflare_token, ask: "Cloudflare API token (Zone Read + DNS Edit, this zone only)", when: cloudflare}
+fields:
+  - {id: domain, label: Domain, type: domain, required: true, help: "your own domain on Cloudflare (vps.example.xyz) or a DuckDNS name (myvps); the dashboard is https://pangolin.<domain>"}
+  - {id: acme_email, label: Email for Let's Encrypt (optional), type: email, required: false, help: "only for certificate problems; leave empty for none"}
+members: []
+files: []
+hidden: false
+next: "open https://pangolin.{{base_domain}}/auth/initial-setup, paste the setup token shown above, and create your admin; then turn on 2FA (README). Its certificate arrives in about half a minute: if the browser warns, wait and reload."

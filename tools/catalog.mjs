@@ -7,8 +7,11 @@ import { templateVariables } from "../core/render.mjs";
 export const CATEGORIES = ["Media", "Security", "Productivity", "Network", "Monitoring", "Development", "Downloads", "Infrastructure"];
 export const ARCHES = ["amd64", "arm64"];
 const KEYS = ["id", "name", "description", "category", "upstream", "arch", "service", "port", "extra_ports", "mem",
-  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden", "backup", "next"];
-const OPTIONAL_KEYS = ["backup", "next"];
+  "min_ram_mb", "requires_https", "health", "secrets", "fields", "members", "files", "hidden", "backup", "next",
+  "vps", "front_door", "alternative_to"];
+// vps: needs vps-prep.sh (a VPS-path entry); front_door: the VPS's own public door (publishes its ports itself);
+// alternative_to: ids of entries it replaces on its machine (no port clash with them, e.g. pangolin vs traefik).
+const OPTIONAL_KEYS = ["backup", "next", "vps", "front_door", "alternative_to"];
 const COMMON_VARS = ["tz", "port", "mem", "traefik", "subdomain", "domain", "acme", "app", "https_port", "http_port", "clean_urls", "public_url", "public_host", "base_domain", "cloudflare", "duckdns", "dns_provider"];
 const IMAGE = /^Image=[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)*:[^\s@]+@sha256:[0-9a-f]{64}$/;
 
@@ -127,6 +130,10 @@ export function validateApp(app, all) {
     if (typeof x !== "string" || !/^[A-Za-z0-9 _.:-]+$/.test(x)) errors.push("port.expect must be one line of letters, digits, spaces or _.:- (no quotes)");
     if (app.health !== "http") errors.push("port.expect needs health http");
   }
+  for (const k of ["vps", "front_door"]) if (k in app && typeof app[k] !== "boolean") errors.push(`${k} must be true or false`);
+  if (app.front_door && app.vps !== true) errors.push("front_door needs vps: true (only a VPS entry is its own public door)");
+  if ("alternative_to" in app && (!Array.isArray(app.alternative_to) || app.alternative_to.some((a) => !/^[a-z0-9-]+$/.test(a)))) errors.push("alternative_to must list app ids");
+  for (const p of app.extra_ports ?? []) if (p.proto !== undefined && !["tcp", "udp"].includes(p.proto)) errors.push(`extra_ports ${p.host}: proto must be tcp or udp`);
   if (!/^[1-9]\d*[mg]$/.test(app.mem ?? "")) errors.push(`mem '${app.mem}' must look like 256m`);
   for (const s of app.secrets ?? []) {
     if (!/^[a-z0-9_]+$/.test(s.name ?? "")) errors.push(`secret name '${s.name}' must match ^[a-z0-9_]+$`);
@@ -158,7 +165,7 @@ export function validateApp(app, all) {
       // Web ports go through Traefik when it is on; extra ports (DNS and other non-HTTP) are always published.
       const pub = /^PublishPort=(?:[^:]*:)?(\d+):/.exec(line);
       const extra = pub && (app.extra_ports ?? []).some((p) => String(p.host) === pub[1]);
-      if (/^PublishPort=/.test(line) && !stack.includes("^traefik") && id !== "traefik" && !extra) errors.push(`${file}: PublishPort outside a {{^traefik}} block`);
+      if (/^PublishPort=/.test(line) && !stack.includes("^traefik") && id !== "traefik" && !app.front_door && !extra) errors.push(`${file}: PublishPort outside a {{^traefik}} block`);
       if (/^ReadOnly=true$/.test(line) || /^# ReadOnly off:/.test(line)) ro = true;
       if (line === "DropCapability=ALL") drop = true;
       if (line === "NoNewPrivileges=true") nnp = true;
@@ -176,6 +183,8 @@ export function validateApp(app, all) {
   for (const other of all) {
     if (other === app) continue;
     if (other.id === id) errors.push(`duplicate id '${id}'`);
+    // Alternatives never run on the same machine (Pangolin brings its own Traefik on a VPS).
+    if ((app.alternative_to ?? []).includes(other.id) || (other.alternative_to ?? []).includes(id)) continue;
     for (const p of hostPorts(app)) if (hostPorts(other).includes(p)) errors.push(`port ${p} used by ${other.id}`);
   }
   return errors;

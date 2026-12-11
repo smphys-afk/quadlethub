@@ -20,6 +20,7 @@ export const docsNav: NavItem[] = [
   { label: '6. Updates and backups', href: '/docs/updates-and-backups' },
   { label: '7. Troubleshooting', href: '/docs/troubleshooting' },
   { label: '8. Walkthrough: a whole stack', href: '/docs/walkthrough' },
+  { label: '9. A VPS front door (Pangolin)', href: '/docs/vps' },
 ];
 
 export const REPO_URL = 'https://github.com/smphys-afk/quadlethub';

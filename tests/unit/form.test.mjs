@@ -12,7 +12,7 @@ const byId = (fields, id) => fields.find((f) => f.id === id);
 
 test("common fields come first, with defaults from the app", () => {
   const f = formModel(hello, {});
-  assert.deepEqual(f.slice(0, 6).map((x) => x.id), ["tz", "port", "mem", "traefik", "subdomain", "domain"]);
+  assert.deepEqual(f.slice(0, 7).map((x) => x.id), ["tz", "port", "mem", "traefik", "pangolin", "subdomain", "domain"]);
   assert.equal(byId(f, "port").value, "8999");
   assert.equal(byId(f, "mem").value, "64m");
   assert.equal(byId(f, "subdomain").value, "hello");
@@ -20,12 +20,13 @@ test("common fields come first, with defaults from the app", () => {
   assert.equal(byId(f, "tz").value, Intl.DateTimeFormat().resolvedOptions().timeZone);
 });
 
-test("requires_https forces Traefik on, disabled, with the reason", () => {
+// HTTPS through Traefik (default) or through Pangolin: the switch stays usable, the note says why.
+test("requires_https turns Traefik on by default, still switchable to Pangolin, with the reason", () => {
   const f = formModel({ ...hello, requires_https: true }, {});
   const t = byId(f, "traefik");
   assert.equal(t.value, true);
-  assert.equal(t.disabled, true);
-  assert.match(t.note, /needs HTTPS \(browsers require it for logins\/passkeys\), so it runs behind Traefik/);
+  assert.ok(!t.disabled);
+  assert.match(t.note, /needs HTTPS \(browsers require it for logins\/passkeys\), so it runs behind Traefik or Pangolin/);
 });
 
 test("saved tz and domain are prefilled", () => {
@@ -63,7 +64,7 @@ test("collectValues skips fields hidden by the Traefik switch", () => {
   const f = formModel(hello, {});
   const plain = collectValues(f, { tz: "UTC", port: "9001", mem: "64m", traefik: "", subdomain: "", domain: "" });
   assert.deepEqual(plain.errors, {});
-  assert.deepEqual(plain.values, { tz: "UTC", port: 9001, mem: "64m", traefik: false });
+  assert.deepEqual(plain.values, { tz: "UTC", port: 9001, mem: "64m", traefik: false, pangolin: false });
   const tr = collectValues(f, { tz: "UTC", port: "x", mem: "64m", traefik: "true", subdomain: "hi", domain: "", https_port: "8443" });
   assert.deepEqual(Object.keys(tr.errors), ["domain"]);
 });

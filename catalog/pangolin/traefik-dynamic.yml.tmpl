@@ -1,0 +1,46 @@
+# The Pangolin dashboard's routes (Pangolin adds every resource's routes itself), written by QuadletHub.
+# Every router names the wildcard: a router without `domains` makes Traefik fetch a second certificate
+# for its own host name, and that name then shows in the public certificate logs.
+http:
+  middlewares:
+    badger:
+      plugin:
+        badger:
+          disableForwardAuth: true
+  routers:
+    next-router:
+      rule: "Host(`pangolin.{{base_domain}}`) && !PathPrefix(`/api/v1`)"
+      service: next-service
+      entryPoints: [websecure]
+      middlewares: [badger]
+      tls:{{#acme}}
+        certResolver: {{dns_provider}}
+        domains:
+          - main: "*.{{base_domain}}"{{/acme}}{{^acme}} {}{{/acme}}
+    api-router:
+      rule: "Host(`pangolin.{{base_domain}}`) && PathPrefix(`/api/v1`)"
+      service: api-service
+      entryPoints: [websecure]
+      middlewares: [badger]
+      tls:{{#acme}}
+        certResolver: {{dns_provider}}
+        domains:
+          - main: "*.{{base_domain}}"{{/acme}}{{^acme}} {}{{/acme}}
+    ws-router:
+      rule: "Host(`pangolin.{{base_domain}}`)"
+      service: api-service
+      entryPoints: [websecure]
+      middlewares: [badger]
+      tls:{{#acme}}
+        certResolver: {{dns_provider}}
+        domains:
+          - main: "*.{{base_domain}}"{{/acme}}{{^acme}} {}{{/acme}}
+  services:
+    next-service:
+      loadBalancer:
+        servers:
+          - url: "http://localhost:3002"
+    api-service:
+      loadBalancer:
+        servers:
+          - url: "http://localhost:3000"

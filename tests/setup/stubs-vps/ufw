@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Fake ufw: logs; rules kept in $STUB_UFW_RULES as real ufw shows them ("22/tcp ALLOW IN Anywhere # comment");
+# "status" -> active after "--force enable", else STUB_UFW_STATUS (default inactive).
+echo "ufw $*" >> "$STUB_LOG"
+rules=${STUB_UFW_RULES:-/dev/null}; all="$*"
+case "$*" in
+  "status") if [ -f "$rules.on" ]; then echo "Status: active"; else echo "Status: ${STUB_UFW_STATUS:-inactive}"; fi ;;
+  "--force enable") [ -f "$rules" ] && touch "$rules.on" ;;
+  "status numbered") echo "Status: active"; echo; n=0; while IFS= read -r l; do n=$((n+1)); echo "[ $n] $l"; done < "$rules" ;;
+  allow*) r=${all#allow }; echo "${r% comment *} ALLOW IN Anywhere # ${r##* comment }" >> "$rules" ;;
+  "show added") echo "Added user rules (see 'ufw status' for running firewall):"
+    sed -n "s/^\(.*\) ALLOW IN Anywhere # \(.*\)$/ufw allow \1 comment '\2'/p" "$rules" ;;
+  "--force delete allow "*) r=${all#--force delete allow }; grep -vF "$r ALLOW IN Anywhere" "$rules" > "$rules.tmp"; mv "$rules.tmp" "$rules" ;;
+esac
+exit 0

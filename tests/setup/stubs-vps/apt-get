@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+echo "apt-get $*" >> "$STUB_LOG"
+[ "${STUB_APT_FAIL:-0}" = 1 ] && [ "$1" = install ] && exit 100
+exit 0

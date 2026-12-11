@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# firewalld is "active" only with STUB_FIREWALLD=1; everything else -> the shared stub.
+if [ "$*" = "is-active --quiet firewalld" ]; then echo "systemctl $*" >> "$STUB_LOG"; [ "${STUB_FIREWALLD:-0}" = 1 ]; exit; fi
+exec "$(dirname "$0")/../stubs/systemctl" "$@"

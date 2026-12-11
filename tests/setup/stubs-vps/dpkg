@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# dpkg -s PKG: installed when PKG is in STUB_DPKG (space separated).
+[ "${1:-}" = -s ] && [[ " ${STUB_DPKG:-} " == *" $2 "* ]]

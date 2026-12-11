@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# getent ahostsv4 NAME -> STUB_RESOLVES (an address) or nothing.
+[ -n "${STUB_RESOLVES:-}" ] || exit 2
+echo "$STUB_RESOLVES  STREAM $2"

@@ -146,13 +146,14 @@ test("rejects: unknown secret charset", async () => {
 
 const REAL = new URL("../../catalog", import.meta.url).pathname;
 test("securityFacts on the real catalog", async () => {
-  const f = securityFacts(await loadCatalog(REAL));
-  assert.equal(f.apps, 25);   // 23 apps + Backups + Disk heartbeat (no container) (its nightly container is a podman run: see /why and test_backup.sh)
-  assert.equal(f.containers, 38);
-  assert.equal(f.dropAll, 38);
-  assert.equal(f.noNewPrivileges, 38);
-  assert.equal(f.readOnly + f.readOnlyOff.length, 38);
-  assert.deepEqual(f.addedCaps, [{ app: "adguard-home", cap: "NET_BIND_SERVICE" }]);
+  // As the Why page counts them: listed apps only (site/scripts/generate-catalog.mjs).
+  const f = securityFacts((await loadCatalog(REAL)).filter((a) => !a.hidden));
+  assert.equal(f.apps, 27);   // 25 apps + Backups + Disk heartbeat (no container) (its nightly container is a podman run: see /why and test_backup.sh)
+  assert.equal(f.containers, 42);
+  assert.equal(f.dropAll, 42);
+  assert.equal(f.noNewPrivileges, 42);
+  assert.equal(f.readOnly + f.readOnlyOff.length, 42);
+  assert.deepEqual(f.addedCaps, [{ app: "adguard-home", cap: "NET_BIND_SERVICE" }, { app: "pangolin", cap: "NET_ADMIN" }]);
 });
 test("securityFacts reports ReadOnly off, does not count it", async () => {
   const { dir, apps } = await mutated(edit("hello.container", "ReadOnly=true\n", "# ReadOnly off: needs to write\n"));

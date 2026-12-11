@@ -1,0 +1,4 @@
+# Newt's own network: its way out to Pangolin. Apps downloaded "Behind Pangolin" add a drop-in
+# (newt.container.d/<app>.conf) that joins Newt to that app's network; nothing else reaches the apps.
+[Network]
+NetworkName=newt

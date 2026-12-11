@@ -1,0 +1,42 @@
+# Pangolin's configuration, written by QuadletHub (no secret in it: the server secret comes from the
+# environment, a Podman secret). After editing: stop gerbil, pangolin-traefik and pangolin, restart
+# pangolin-pod, start the three again (README, "Restart"), or run ./setup.sh again.
+gerbil:
+  start_port: 51820
+  base_endpoint: "pangolin.{{base_domain}}"
+
+app:
+  dashboard_url: "https://pangolin.{{base_domain}}"
+  log_level: "info"
+  # fail2ban (vps-prep.sh) bans addresses from these lines.
+  log_failed_attempts: true
+  telemetry:
+    anonymous_usage: false
+
+domains:
+  domain1:
+    base_domain: "{{base_domain}}"
+    cert_resolver: "{{dns_provider}}"
+    # One wildcard certificate: your site names never appear in public certificate logs.
+    prefer_wildcard_cert: true
+
+server:
+  # Pangolin, Gerbil and Traefik share the pod's localhost.
+  internal_hostname: "localhost"
+  cors:
+    origins: ["https://pangolin.{{base_domain}}"]
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"]
+    allowed_headers: ["X-CSRF-Token", "Content-Type"]
+    credentials: false
+
+traefik:
+  cert_resolver: "{{dns_provider}}"
+  prefer_wildcard_cert: true
+  # Raw TCP/UDP resources would need more public ports: off.
+  allow_raw_resources: false
+
+flags:
+  require_email_verification: false
+  disable_signup_without_invite: true
+  disable_user_create_org: false
+  allow_raw_resources: false
