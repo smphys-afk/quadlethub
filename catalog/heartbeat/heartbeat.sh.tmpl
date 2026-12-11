@@ -2,16 +2,23 @@
 # QuadletHub disk heartbeat: ping Uptime Kuma only while {{mount}} is mounted and under {{max_percent}}% full.
 # Silence is the alarm: Kuma alerts when the pings STOP (disk filling up, drive gone, machine off).
 # The push URL holds the monitor's token, so it is a Podman secret and is never printed.
-# Always exits 0: a failed ping is not an error of this machine.
+#   heartbeat.sh          the timer's run: always exits 0 (a failed ping is not an error of this machine)
+#   heartbeat.sh --check  setup.sh's check: exits 1, saying why, when no ping would reach Kuma
 set -u
 mnt='{{mount}}' max='{{max_percent}}'
-mountpoint -q "$mnt" || exit 0
+# Not mounted / too full: the timer stays silent (silence IS the alarm); the check says why and fails.
+quiet() { [ "${1:-}" = --check ] && { echo "heartbeat: $2" >&2; exit 1; }; exit 0; }
+# No URL / ping failed: always said (the journal), and the check fails.
+broken() { echo "heartbeat: $2" >&2; [ "${1:-}" = --check ] && exit 1; exit 0; }
+mode=${1:-}
+mountpoint -q "$mnt" || quiet "$mode" "$mnt is not mounted: no ping is sent until it is"
 pct=$(df --output=pcent "$mnt" 2>/dev/null | tail -n1 | tr -dc '0-9')
-[ -n "$pct" ] && [ "$pct" -lt "$max" ] || exit 0
+[ -n "$pct" ] || quiet "$mode" "cannot read how full $mnt is"
+[ "$pct" -lt "$max" ] || quiet "$mode" "$mnt is $pct% full (limit $max%): no ping is sent until it is below"
 url=$(podman secret inspect --showsecret --format '{''{.SecretData}''}' heartbeat_url 2>/dev/null)
-[ -n "$url" ] || { echo "heartbeat: no push URL (podman secret heartbeat_url); run ./setup.sh again" >&2; exit 0; }
+[ -n "$url" ] || broken "$mode" "no push URL (podman secret heartbeat_url); run ./setup.sh again"
 # The URL goes to curl on stdin (-K-), not as an argument: other users can read arguments in ps.
 url=${url//\\/\\\\}; url=${url//\"/\\\"}
 printf 'url = "%s"\n' "$url" | curl -fsS --max-time 10 -o /dev/null -K- 2>/dev/null ||
-  echo "heartbeat: the ping to Kuma failed" >&2
+  broken "$mode" "the ping to Kuma failed (is the push URL right? does this machine reach Kuma?)"
 exit 0

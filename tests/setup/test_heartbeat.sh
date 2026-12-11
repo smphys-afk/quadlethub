@@ -40,9 +40,25 @@ ok over-limit-silent '[ "$rc" = 0 ] && [ ! -s "$T/log" ]'
 rm "$T/mounted"; rc=$(FAKE_DF_PCT=10 run)
 ok unmounted-silent '[ "$rc" = 0 ] && [ ! -s "$T/log" ]'
 touch "$T/mounted"; rc=$(FAKE_CURL_EXIT=22 FAKE_DF_PCT=10 run)
-ok failed-ping-exits-0 '[ "$rc" = 0 ] && ! grep -q SECRETTOKEN "$T/err"'
+ok failed-ping-exits-0 '[ "$rc" = 0 ] && grep -q "ping to Kuma failed" "$T/err" && ! grep -q SECRETTOKEN "$T/err"'
 : > "$T/url"; rc=$(FAKE_DF_PCT=10 run)
 ok no-url-exits-0 '[ "$rc" = 0 ] && [ ! -s "$T/log" ] && grep -q "no push URL" "$T/err"'
+
+# core review #3: setup.sh's check (check.sh -> heartbeat.sh --check) must fail, with the reason, when
+# nothing would reach Kuma; the timer run stays quiet (exit 0).
+C="$T/pkg/heartbeat/config/check.sh"
+check() { : > "$T/log"; : > "$T/cfg"; (PATH="$T/bin:$PATH" bash "$C" >"$T/out" 2>"$T/err"); echo $?; }
+echo 'https://kuma.lan/api/push/SECRETTOKEN?status=up' > "$T/url"; touch "$T/mounted"
+rc=$(FAKE_DF_PCT=10 check)
+ok check-ok '[ "$rc" = 0 ] && [ "$(wc -l < "$T/log")" = 1 ]'
+rc=$(FAKE_CURL_EXIT=22 FAKE_DF_PCT=10 check)
+ok check-ping-fails '[ "$rc" != 0 ] && grep -q "ping to Kuma failed" "$T/err" && ! grep -q SECRETTOKEN "$T/out" "$T/err"'
+rc=$(FAKE_DF_PCT=95 check)
+ok check-over-limit '[ "$rc" != 0 ] && grep -q "95% full" "$T/err"'
+rm "$T/mounted"; rc=$(FAKE_DF_PCT=10 check)
+ok check-unmounted '[ "$rc" != 0 ] && grep -q "/srv/data is not mounted" "$T/err"'
+touch "$T/mounted"; : > "$T/url"; rc=$(FAKE_DF_PCT=10 check)
+ok check-no-url '[ "$rc" != 0 ] && grep -q "no push URL" "$T/err"'
 
 echo "heartbeat.sh tests: $passed passed, $fails failed"
 [ "$fails" = 0 ]
