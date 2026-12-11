@@ -37,6 +37,11 @@ qh="$config/quadlethub"
 route="$qh/traefik/dynamic/$QH_APP.yml"
 app_config="$qh/$QH_APP"
 manifest="$qh/apps/$QH_APP.env"
+# Behind Pangolin: Newt joins the app's network (drop-in), and the app's private resources (a fragment)
+# go into Newt's one blueprint file, which newt_sync rebuilds from every installed app's fragment.
+newt_dropin="$config/containers/systemd/newt.container.d/$QH_APP.conf"
+newt_frag="$qh/newt/apps/$QH_APP.yaml"
+newt_bp="$qh/newt/blueprints/blueprint.yaml"
 # Traefik reaches an app over the app's own network. A drop-in (traefik.container.d/<app>.conf) joins it
 # whenever Traefik starts; a Traefik that is already running joins and leaves live instead, because a
 # restart would take every site behind it offline for a few seconds.
@@ -46,6 +51,21 @@ traefik_running() { systemctl --user is-active --quiet traefik.service; }
 traefik_on() { local nets; nets=$(podman inspect traefik --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null) || return 1; [[ " $nets " == *" $1 "* ]]; }
 traefik_join() { systemctl --user start "$QH_APP-network.service"; traefik_on "$1" || podman network connect "$1" traefik; }
 traefik_leave() { if traefik_running && traefik_on "$1"; then podman network disconnect "$1" traefik >/dev/null 2>&1 || true; fi; }
+newt_sync() {   # rebuild Newt's blueprint; sets newt_bp_changed=1 when its text changed
+  local f body old
+  mkdir -p "$(dirname "$newt_frag")" "$(dirname "$newt_bp")"
+  body="# Written by QuadletHub setup.sh from newt/apps/*.yaml: the private resources of the apps behind Pangolin."
+  if compgen -G "$qh/newt/apps/*.yaml" >/dev/null; then
+    body+=$'\n'"private-resources:"
+    for f in "$qh"/newt/apps/*.yaml; do body+=$'\n'"$(cat "$f")"; done
+  else
+    body+=$'\n'"private-resources: {}"
+  fi
+  old=$(cat "$newt_bp" 2>/dev/null || true)
+  newt_bp_changed=0
+  if [ "$old" != "$body" ]; then printf '%s\n' "$body" > "$newt_bp"; newt_bp_changed=1; fi
+}
+newt_running() { systemctl --user is-active --quiet newt.service; }
 # Timers and their jobs (backups, heartbeats) are plain systemd user units; the list file records which
 # ones this app installed, so uninstall and reinstall never touch another app's units.
 sysd="$config/systemd/user"
@@ -132,6 +152,12 @@ if [ "$uninstall" = 1 ]; then
   [ "$QH_APP" = homepage ] && rm -rf "$hp_dropins"
   [ "$had_hp" = 1 ] && hp_sync
   systemctl --user daemon-reload
+  # Behind Pangolin: the resource leaves Newt's blueprint, and a running Newt lets go of the app's network
+  # (restart) before --purge deletes it.
+  if [ -e "$newt_dropin" ] || [ -e "$newt_frag" ]; then
+    rm -f "$newt_dropin" "$newt_frag"; newt_sync
+    if newt_running; then systemctl --user restart newt.service || true; fi
+  fi
   # A unit that failed while stopping stays listed as "failed" (not-found) after its file is gone.
   for u in "${units[@]}"; do systemctl --user reset-failed "$u" 2>/dev/null || true; done
   # The last app behind Traefik leaves an empty drop-in folder.
@@ -156,6 +182,11 @@ fi
 mem_kb=$(awk '/^MemTotal:/ {print $2}' "${QH_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
 if [ "${QH_MIN_RAM_MB:-0}" -gt 0 ] && [ "$((mem_kb / 1024))" -lt "$QH_MIN_RAM_MB" ]; then
   echo "NOTE: $QH_NAME wants at least ${QH_MIN_RAM_MB} MB of RAM; this machine has $((mem_kb / 1024)) MB."
+fi
+
+if [ "${QH_PANGOLIN:-0}" = 1 ]; then
+  systemctl --user cat newt.service >/dev/null 2>&1 ||
+    die "this download is set up for Pangolin: install the Newt entry first (or download again with 'Behind Pangolin' off)"
 fi
 
 # A VPS entry (the VPS path) needs the one-time root step first, run for this very user.
@@ -201,6 +232,9 @@ if [ -d "$here/config" ]; then
 fi
 if [ -d "$here/systemd" ]; then
   for f in "$here"/systemd/*; do pairs+=("$f|$sysd/$(basename "$f")"); done
+fi
+if [ -d "$here/newt/blueprints" ]; then
+  pairs+=("$here/newt/newt.container.d/$QH_APP.conf|$newt_dropin" "$here/newt/blueprints/$QH_APP.yaml|$newt_frag")
 fi
 if [ -d "$here/traefik/dynamic" ]; then
   pairs+=("$here/traefik/traefik.container.d/$QH_APP.conf|$dropin" "$here/traefik/dynamic/$QH_APP.yml|$route")
@@ -355,6 +389,11 @@ traefik_dropped=0
 if [ ! -d "$here/traefik/dynamic" ] && { [ -e "$dropin" ] || [ -e "$route" ]; }; then
   rm -f "$dropin" "$route"; traefik_dropped=1; say "Removed $QH_NAME's Traefik route (Traefik is off in this download)"
 fi
+newt_dropped=0
+if [ ! -d "$here/newt/blueprints" ] && { [ -e "$newt_dropin" ] || [ -e "$newt_frag" ]; }; then
+  rm -f "$newt_dropin" "$newt_frag"; newt_dropped=1; say "Removed $QH_NAME's Pangolin resource (Pangolin is off in this download)"
+fi
+newt_old=$(cat "$newt_dropin" 2>/dev/null || true)
 for pr in "${pairs[@]}"; do
   src=${pr%%|*} dst=${pr#*|}
   mkdir -p "$(dirname "$dst")"
@@ -366,6 +405,12 @@ cp "$here/quadlethub.env" "$manifest"
 if [ -d "$here/systemd" ]; then (cd "$here/systemd" && ls -1) > "$sysd_list"; else rm -f "$sysd_list"; fi
 # Traefik mounts dynamic/ (one route file per app); it must exist before the first start.
 [ "$QH_APP" = traefik ] && mkdir -p "$qh/traefik/dynamic"
+# Newt mounts blueprints/ and reads blueprint.yaml in it: rebuilt now (its own install: an empty one).
+newt_restart=0
+if [ "$QH_APP" = newt ] || [ -d "$here/newt/blueprints" ] || [ "$newt_dropped" = 1 ]; then
+  newt_sync
+  if [ "$QH_APP" != newt ] && { [ "$newt_bp_changed" = 1 ] || [ "$newt_old" != "$(cat "$newt_dropin" 2>/dev/null || true)" ]; }; then newt_restart=1; fi
+fi
 
 # Homepage's list: refreshed when Homepage itself is installed, or when an app joins an installed Homepage.
 hp_join=0
@@ -382,6 +427,10 @@ systemctl --user daemon-reload
 if [ -d "$here/traefik/dynamic" ]; then
   if traefik_running; then traefik_join "$(app_net)"; else systemctl --user restart traefik.service || start_failed traefik.service; fi
 elif [ "$traefik_dropped" = 1 ]; then traefik_leave "$(app_net)"; fi
+# Newt applies a changed blueprint or network drop-in on restart (a few seconds without the tunnel).
+if [ "$newt_restart" = 1 ]; then
+  if [ "$newt_dropped" = 1 ] && ! newt_running; then :; else systemctl --user restart newt.service || start_failed newt.service; fi
+fi
 if [ "$hp_join" = 1 ]; then systemctl --user restart homepage.service || start_failed homepage.service; fi
 # Every container of the app restarts, in one call so systemd keeps their After= order. Pod members
 # are never restarted one by one (restarting the pod under them makes members that Require each other
@@ -406,7 +455,11 @@ for f in "$here"/systemd/*.timer; do [ -f "$f" ] && systemctl --user enable --no
 healthy() {
   case "$QH_HEALTH" in
     http)
-      if [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
+      if [ "${QH_PANGOLIN:-0}" = 1 ]; then
+        # No published port: ask from inside Newt, over the app's own network.
+        body=$(podman exec newt wget -q -O - -T 5 "$QH_MONITOR" 2>/dev/null) && code=200 || code=000
+        if [ "$code" = 200 ] && [ -n "${QH_HEALTH_EXPECT:-}" ] && ! grep -qF -- "$QH_HEALTH_EXPECT" <<< "$body"; then code=000; fi
+      elif [ "$QH_TRAEFIK" = 1 ] && [ "$QH_APP" != traefik ]; then
         body=$(mktemp)
         code=$(curl -sk -o "$body" -w '%{http_code}' --max-time 5 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" \
           "https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH" || true)

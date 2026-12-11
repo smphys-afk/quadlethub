@@ -1,0 +1,44 @@
+# Newt: this machine's tunnel to Pangolin. It dials out (HTTPS, then WireGuard UDP 51820), so no port
+# opens here and no firewall rule changes.
+[Unit]
+Description=Newt (QuadletHub)
+
+[Container]
+Image=docker.io/fosrl/newt:1.22.1@sha256:477f1929fc9e2c7180e776d16b0c6b69a6603e5fadf07035ff09e9fa69680a06
+ContainerName=newt
+Network=newt.network
+User=65534:65534
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=100
+Environment=TZ={{tz}}
+# Its small state file goes to /tmp (the root filesystem is read-only).
+Environment=HOME=/tmp
+{{#on_vps}}
+# On the Pangolin VPS itself: a rootless container cannot reach its own host's public address, so
+# Pangolin's name points at this host (host-gateway) and Newt uses the pod's published 8443.
+AddHost=pangolin.{{base_domain}}:host-gateway
+Environment=PANGOLIN_ENDPOINT=https://pangolin.{{base_domain}}:8443
+{{/on_vps}}
+{{^on_vps}}
+Environment=PANGOLIN_ENDPOINT=https://pangolin.{{base_domain}}
+{{/on_vps}}
+Secret=newt_id,type=env,target=NEWT_ID
+Secret=newt_secret,type=env,target=NEWT_SECRET
+# No SSH into this machine through Pangolin. Clients stay ON: the Pangolin client apps reach your
+# private resources through this site.
+Environment=DISABLE_SSH=true
+# The private resources of the apps behind Pangolin, joined into one file by setup.sh. A folder, not the
+# file: Newt watches the file, and a file mount would keep showing the old one after setup.sh rewrites it.
+Environment=BLUEPRINT_FILE=/blueprints/blueprint.yaml
+Volume=%h/.config/quadlethub/newt/blueprints:/blueprints:ro,z
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

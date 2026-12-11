@@ -9,6 +9,8 @@ if [[ "${2:-}" == start || "${2:-}" == restart ]] && [ -n "${STUB_START_FAIL:-}"
 case "$*" in
   "--user show-environment") [ -z "${STUB_NO_USER_SYSTEMD:-}" ] ;;
   "--user cat traefik.service") [ "${STUB_TRAEFIK:-0}" = 1 ] ;;
+  "--user cat newt.service") [ "${STUB_NEWT:-0}" = 1 ] ;;
+  "--user is-active --quiet newt.service") [ "${STUB_NEWT_ACTIVE:-0}" = 1 ] ;;
   "--user is-active --quiet "*) [ "${STUB_ACTIVE:-0}" = 1 ] ;;
   *) true ;;
 esac

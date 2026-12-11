@@ -43,10 +43,12 @@ function init(form: HTMLFormElement) {
     return r;
   };
 
-  const traefikOn = () => {
-    const el = input('traefik');
+  // Which proxy is ticked: Traefik, Pangolin (fields like the subdomain show for either), or none.
+  const checked = (id: string) => {
+    const el = input(id);
     return el ? el.checked : false;
   };
+  const proxyState = () => ({ traefik: checked('traefik'), pangolin: checked('pangolin') });
 
   const tabs = document.getElementById('preview-tabs')!;
   const body = document.getElementById('preview-body')!;
@@ -60,7 +62,7 @@ function init(form: HTMLFormElement) {
   }
 
   function update(showErrors: boolean) {
-    const on = traefikOn();
+    const on = proxyState();
     for (const div of form.querySelectorAll<HTMLElement>('[data-field]')) {
       const f = fields.find((x: any) => x.id === div.dataset.field);
       div.hidden = !visibleIn(f, on);

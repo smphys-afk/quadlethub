@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Render one app into a directory, exactly as the site's zip would contain it.
-// Usage: node tools/render-cli.mjs --app ID --values FILE.json --out DIR [--traefik] [--no-acme] [--catalog DIR]
+// Usage: node tools/render-cli.mjs --app ID --values FILE.json --out DIR [--traefik|--pangolin] [--no-acme] [--catalog DIR]
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -22,6 +22,8 @@ const app = apps.find((a) => a.id === id);
 if (!app) { console.error(`no app '${id}'`); process.exit(2); }
 const values = opt("--values") ? JSON.parse(await readFile(opt("--values"), "utf8")) : {};
 if (argv.includes("--traefik")) values.traefik = true;
+// Behind Pangolin (Newt): a values file written for Traefik mode says traefik: true; this replaces it.
+if (argv.includes("--pangolin")) Object.assign(values, { pangolin: true, traefik: false });
 if (argv.includes("--no-acme")) values.acme = false;
 // A VPS entry's zip also carries core/vps-prep.sh, core/redirect.sh and core/vps/* (VPS_FILES).
 const vpsFiles = {};

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC1091  # quadlethub.env is rendered at run time
 # Real install test: render one app, install it with setup.sh, probe it, always uninstall.
-# Usage: tests/install/run-app.sh <id> plain|traefik
+# Usage: tests/install/run-app.sh <id> plain|traefik|pangolin
 # Values come from tests/install/values/<id>.json. In traefik mode the Traefik entry is
-# installed first (values/traefik.json, --no-acme) and the app is reached through it.
+# installed first (values/traefik.json, --no-acme) and the app is reached through it. In pangolin mode
+# the Newt entry is installed first (values/newt.json; no Pangolin answers, Newt keeps retrying) and the
+# app is checked from inside Newt, over the app's own network, as setup.sh does.
 set -uo pipefail
 
-id=${1:?usage: run-app.sh <id> plain|traefik}
-mode=${2:?usage: run-app.sh <id> plain|traefik}
-case $mode in plain|traefik) ;; *) echo "mode must be plain or traefik" >&2; exit 2 ;; esac
+id=${1:?usage: run-app.sh <id> plain|traefik|pangolin}
+mode=${2:?usage: run-app.sh <id> plain|traefik|pangolin}
+case $mode in plain|traefik|pangolin) ;; *) echo "mode must be plain, traefik or pangolin" >&2; exit 2 ;; esac
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 values=$root/tests/install/values
@@ -136,6 +138,11 @@ if [ "$mode" = traefik ]; then
   install traefik || { diagnose traefik; fail "traefik install exited $?"; }
   installed+=(traefik)
   render "$id" --traefik --no-acme || fail "render $id"
+elif [ "$mode" = pangolin ]; then
+  render newt || fail "render newt"
+  install newt || { diagnose newt; fail "newt install exited $?"; }
+  installed+=(newt)
+  render "$id" --pangolin || fail "render $id"
 else
   render "$id" || fail "render $id"
 fi
@@ -153,7 +160,10 @@ installed+=("$id")
 
 # Probe apps that publish HTTP. setup.sh already waited for health; this is the independent check.
 . "$work/$id/quadlethub.env"
-if [ "$QH_TRAEFIK" = 1 ] && [ -n "$QH_HOSTNAME" ]; then
+if [ "${QH_PANGOLIN:-0}" = 1 ]; then
+  url=$QH_MONITOR
+  if podman exec newt wget -q -O "-" -T 10 "$url" > "$work/body" 2>/dev/null; then code=200; else code=000; fi
+elif [ "$QH_TRAEFIK" = 1 ] && [ -n "$QH_HOSTNAME" ]; then
   url="https://$QH_HOSTNAME:$QH_HTTPS_PORT$QH_HEALTH_PATH"
   code=$(curl -sk -o "$work/body" -w '%{http_code}' --max-time 10 --resolve "$QH_HOSTNAME:$QH_HTTPS_PORT:127.0.0.1" "$url" || true)
 elif [ -n "$QH_PORT" ]; then
