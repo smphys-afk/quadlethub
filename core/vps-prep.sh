@@ -175,7 +175,7 @@ if ! ufw status 2>/dev/null | grep -q "Status: active"; then act "turn the firew
 
 # --- 80/443 -> 8080/8443 -------------------------------------------------------------------------------
 if ! grep -qs "tcp dport 443 redirect to :8443" "$etc/quadlethub/redirect.nft"; then
-  act "redirect 80/443 to 8080/8443 (redirect.sh)" bash "$here/redirect.sh" --ports 8080,8443 --user "$svc"
+  act "redirect 80/443 to 8080/8443 (redirect.sh)" bash "$here/redirect.sh" --ports 8080,8443 --user "$svc" --firewall-done
 fi
 
 # --- WireGuard (rootless Gerbil cannot load the module itself) -----------------------------------------

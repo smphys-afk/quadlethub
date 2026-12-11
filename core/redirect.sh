@@ -12,6 +12,7 @@
 #   sudo bash redirect.sh --user NAME         # whose QuadletHub install (default: the one running sudo)
 #   sudo bash redirect.sh --no-dns            # a rerun keeps DNS and the interface from before; this drops DNS
 #   sudo bash redirect.sh --ports 8080,8443   # the VPS path (vps-prep.sh): these high ports, no Traefik entry
+#   sudo bash redirect.sh --firewall-done     # skip the "allow these ports" hint (vps-prep.sh already did it)
 #   sudo bash redirect.sh --remove            # undo
 #
 # QH_ETC, QH_HOME, QH_SYSNET and QH_FAKE_UID exist only for its tests (sudo clears them anyway).
@@ -27,7 +28,7 @@ conf="$etc/quadlethub/redirect.nft"
 die() { echo "redirect.sh: $1" >&2; exit "${2:-2}"; }
 
 [ "${QH_FAKE_UID:-$(id -u)}" = 0 ] || die "this changes the firewall: run it with sudo" 1
-iface="" dns="" remove=0 user=${SUDO_USER:-} ports=""
+iface="" dns="" remove=0 user=${SUDO_USER:-} ports="" fw_done=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --iface) iface="${2:?--iface needs a name}"; shift 2 ;;
@@ -36,6 +37,7 @@ while [ $# -gt 0 ]; do
     --user) user="${2:?--user needs a name}"; shift 2 ;;
     --ports) ports="${2:?--ports needs HTTP,HTTPS}"; shift 2 ;;
     --remove) remove=1; shift ;;
+    --firewall-done) fw_done=1; shift ;;   # the caller (vps-prep.sh) already opened the high ports
     *) die "unknown option $1 (see the top of this file)" ;;
   esac
 done
@@ -175,10 +177,12 @@ systemctl enable quadlethub-redirect.service >/dev/null
 systemctl restart quadlethub-redirect.service
 web=${https:+"80 -> $http, 443 -> $https"}
 echo "Installed: ${web}${web:+${dnsport:+, }}${dnsport:+53 -> $dnsport}${iface:+ (on $iface only)}."
-echo "Your firewall sees the high ports after the redirect, so allow those (if it blocks them):"
-ufw="" fwd=""
-[ -z "$https" ] || { ufw="sudo ufw allow $http,$https/tcp"; fwd="--add-port=$http/tcp --add-port=$https/tcp"; }
-[ -z "$dnsport" ] || { ufw="${ufw:+$ufw && }sudo ufw allow $dnsport"; fwd="${fwd:+$fwd }--add-port=$dnsport/tcp --add-port=$dnsport/udp"; }
-echo "  ufw:       $ufw"
-echo "  firewalld: sudo firewall-cmd --permanent $fwd && sudo firewall-cmd --reload"
+if [ "$fw_done" = 0 ]; then
+  echo "Your firewall sees the high ports after the redirect, so allow those (if it blocks them):"
+  ufw="" fwd=""
+  [ -z "$https" ] || { ufw="sudo ufw allow $http,$https/tcp"; fwd="--add-port=$http/tcp --add-port=$https/tcp"; }
+  [ -z "$dnsport" ] || { ufw="${ufw:+$ufw && }sudo ufw allow $dnsport"; fwd="${fwd:+$fwd }--add-port=$dnsport/tcp --add-port=$dnsport/udp"; }
+  echo "  ufw:       $ufw"
+  echo "  firewalld: sudo firewall-cmd --permanent $fwd && sudo firewall-cmd --reload"
+fi
 echo "Check: sudo nft list table ip quadlethub. Undo: sudo bash redirect.sh --remove"

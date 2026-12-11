@@ -121,7 +121,8 @@ test_refuses_firewalld() { new_case; export STUB_FIREWALLD=1; rc=$(run)
   ok firewalld '[ "$rc" = 2 ] && grep -q "firewalld" "$T/err" && ! grep -qE "^(useradd|ufw|apt-get)" "$STUB_LOG"'; }
 
 test_redirect() { new_case; rc=$(run)
-  ok redirect '[ "$rc" = 0 ] && grep -q "tcp dport 443 redirect to :8443" "$QH_ETC/quadlethub/redirect.nft" && grep -q "tcp dport 80 redirect to :8080" "$QH_ETC/quadlethub/redirect.nft"'; }
+  ok redirect '[ "$rc" = 0 ] && grep -q "tcp dport 443 redirect to :8443" "$QH_ETC/quadlethub/redirect.nft" && grep -q "tcp dport 80 redirect to :8080" "$QH_ETC/quadlethub/redirect.nft"'
+  ok redirect-no-hint '! grep -q "allow those" "$T/out"'; }
 
 test_wireguard_module() { new_case; rc=$(run)
   ok wg '[ "$rc" = 0 ] && grep -qx "wireguard" "$QH_ETC/modules-load.d/quadlethub-wireguard.conf" && grep -q "^modprobe wireguard$" "$STUB_LOG"'; }
