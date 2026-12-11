@@ -8,7 +8,7 @@ fails=0; passed=0
 
 new_case() {   # the backup entry rendered, plus two installed apps (a volume-only one, one with a dump)
   T=$(mktemp -d); export HOME="$T/home" STUB_DIR="$T" STUB_LOG="$T/log"; : > "$STUB_LOG"
-  unset STUB_EXEC_FAIL STUB_RESTIC_NEW STUB_RESTIC_FAIL STUB_RESTIC_INIT_FAIL XDG_CONFIG_HOME
+  unset STUB_EXEC_FAIL STUB_RESTIC_START_DELAY STUB_RESTIC_NEW STUB_RESTIC_FAIL STUB_RESTIC_INIT_FAIL XDG_CONFIG_HOME
   echo '{"tz":"UTC","mem":"512m","repository":"rest:http://srv.lan:8140/backup/pc"}' > "$T/v.json"
   node "$ROOT/tools/render-cli.mjs" --app backup --values "$T/v.json" --out "$T/pkg" >/dev/null || exit 1
   B="$T/pkg/backup/config/backup.sh"
@@ -47,7 +47,13 @@ test_every_dump_of_an_app_runs() { new_case   # review C1: the first dump must n
   rc=$(run)
   ok both-dumps '[ "$rc" = 0 ] && grep -q -- "--stdin-filename nextcloud.pgdump" "$STUB_LOG" && grep -q -- "--stdin-filename nextcloud-roles.sql" "$STUB_LOG"'; }
 test_failed_dump_is_not_stored() { new_case; export STUB_EXEC_FAIL=vaultwarden; rc=$(run)   # review I1
-  ok killed-before-eof '[ "$rc" = 1 ] && grep -q "^podman kill qh-backup-vaultwarden.sqlite" "$STUB_LOG" && grep -q -- "--name qh-backup-vaultwarden.sqlite" "$STUB_LOG"'; }
+  ok killed-before-eof '[ "$rc" = 1 ] && ! grep -q "restic stored vaultwarden.sqlite" "$STUB_LOG" && grep -q -- "--name qh-backup-vaultwarden.sqlite" "$STUB_LOG"'; }
+test_dump_failing_before_restic_runs_stores_nothing() { new_case   # core review #1
+  # The app's container is down: the dump fails at once, while restic's container is only "created".
+  export STUB_EXEC_FAIL=vaultwarden STUB_RESTIC_START_DELAY=0.5; rc=$(run)
+  ok no-empty-snapshot '[ "$rc" = 1 ] && ! grep -q "restic stored vaultwarden.sqlite" "$STUB_LOG"'
+  unset STUB_EXEC_FAIL; : > "$STUB_LOG"; rc=$(run)
+  ok good-dump-stored '[ "$rc" = 0 ] && grep -q "restic stored vaultwarden.sqlite [1-9]" "$STUB_LOG"'; }
 test_old_manifest_fails_loudly() { new_case   # review I2: installed before backups existed
   printf "QH_APP='immich'\nQH_SERVICE='immich-server'\n" > "$HOME/.config/quadlethub/apps/immich.env"; rc=$(run)
   ok old-manifest '[ "$rc" = 1 ] && grep -q "immich was installed by an older QuadletHub" "$T/out" && grep -q -- "-v navidrome-data:" "$STUB_LOG"'; }

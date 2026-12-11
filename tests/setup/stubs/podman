@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Fake podman for setup.sh tests. Logs calls; secrets kept in $STUB_DIR/secrets.
 echo "podman $*" >> "$STUB_LOG"
+# Stop the fake restic first, then its children, then kill it: it must not log a store on its way out.
+stub_kill() { local p; p=$(sed -n 2p "$1"); kill -STOP "$p" 2>/dev/null; pkill -9 -P "$p"; kill -9 "$p" 2>/dev/null; rm -f "$1"; }
 case "$1 $2" in
   "version --format") echo "${STUB_PODMAN_VERSION:-5.4.0}" ;;
   "secret exists") grep -q "^$3=" "$STUB_DIR/secrets" 2>/dev/null ;;
@@ -15,14 +17,29 @@ case "$1 $2" in
   # Like real "podman exec -i", it forwards (and so drains) stdin.
   "exec -i") cat >/dev/null; [ "$3" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$3" ;;
   "exec "*) [ "$2" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$2" ;;
-  "container exists") true ;;
+  # A backup's named restic container (see "run --rm"): it exists from "created" on, like a real one.
+  "container exists") [[ "$3" != qh-backup-* ]] || [ -f "$STUB_DIR/ctr-$3" ] ;;
+  # Real podman: kill works only on a RUNNING container; rm -f also takes a created one.
+  "kill "*) c="$STUB_DIR/ctr-${*: -1}"; [ "$(head -1 "$c" 2>/dev/null)" = running ] || exit 125
+    stub_kill "$c" ;;
+  "rm -f"|"rm --force") c="$STUB_DIR/ctr-${*: -1}"; [ -f "$c" ] || exit 0
+    stub_kill "$c" ;;
   # The networks the running Traefik is on (STUB_TRAEFIK_NETS, space separated).
   # STUB_INSPECT_CHUNKED=1 writes it name by name, like Go's template engine does.
   "inspect traefik") if [ "${STUB_INSPECT_CHUNKED:-0}" = 1 ]; then
       for n in ${STUB_TRAEFIK_NETS:-traefik}; do printf '%s ' "$n"; sleep 0.2; done; echo
     else echo "${STUB_TRAEFIK_NETS:-traefik}"; fi ;;
   # restic runs in "podman run"; it reads a dump from stdin. "cat config" fails while STUB_RESTIC_NEW=1 (no repo yet).
-  "run --rm") [[ " $* " == *" --stdin "* ]] && cat >/dev/null
+  # A named one (a dump) is "created" first and "running" only after STUB_RESTIC_START_DELAY seconds,
+  # then stores whatever reached its stdin: the log gets "restic stored <file> <bytes>".
+  "run --rm") if [[ " $* " == *" --stdin "* ]] && [[ " $* " =~ " --name "([^ ]+) ]]; then
+      c="$STUB_DIR/ctr-${BASH_REMATCH[1]}"; printf 'created\n%s\n' "$$" > "$c.new"; mv "$c.new" "$c"
+      sleep "${STUB_RESTIC_START_DELAY:-0}"
+      [ -f "$c" ] || exit 125
+      printf 'running\n%s\n' "$$" > "$c.new"; mv "$c.new" "$c"   # atomic: rm -f may read it any moment
+      n=$(wc -c); rm -f "$c"
+      [[ " $* " =~ " --stdin-filename "([^ ]+) ]] && echo "restic stored ${BASH_REMATCH[1]} $n bytes" >> "$STUB_LOG"
+    elif [[ " $* " == *" --stdin "* ]]; then cat >/dev/null; fi
     [[ " $* " == *" cat config "* ]] && [ "${STUB_RESTIC_NEW:-0}" = 1 ] && exit 1
     [[ " $* " == *" init"* ]] && [ "${STUB_RESTIC_INIT_FAIL:-0}" = 1 ] && exit 1
     [[ " $* " == *" backup --"* ]] && [ "${STUB_RESTIC_FAIL:-0}" = 1 ] && exit 1
