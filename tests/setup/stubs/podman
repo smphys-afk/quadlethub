@@ -17,7 +17,10 @@ case "$1 $2" in
   "exec "*) [ "$2" != "${STUB_EXEC_FAIL:-}" ] || exit 1; echo "dump-of-$2" ;;
   "container exists") true ;;
   # The networks the running Traefik is on (STUB_TRAEFIK_NETS, space separated).
-  "inspect traefik") echo "${STUB_TRAEFIK_NETS:-traefik}" ;;
+  # STUB_INSPECT_CHUNKED=1 writes it name by name, like Go's template engine does.
+  "inspect traefik") if [ "${STUB_INSPECT_CHUNKED:-0}" = 1 ]; then
+      for n in ${STUB_TRAEFIK_NETS:-traefik}; do printf '%s ' "$n"; sleep 0.2; done; echo
+    else echo "${STUB_TRAEFIK_NETS:-traefik}"; fi ;;
   # restic runs in "podman run"; it reads a dump from stdin. "cat config" fails while STUB_RESTIC_NEW=1 (no repo yet).
   "run --rm") [[ " $* " == *" --stdin "* ]] && cat >/dev/null
     [[ " $* " == *" cat config "* ]] && [ "${STUB_RESTIC_NEW:-0}" = 1 ] && exit 1
