@@ -2,4 +2,5 @@
 # sshd -t: STUB_SSHD_BAD=1 makes the config check fail.
 echo "sshd $*" >> "$STUB_LOG"
 [ "${1:-}" = -t ] && [ -n "${STUB_SSHD_BAD:-}" ] && { echo "bad config" >&2; exit 1; }
+[ "${1:-}" = -T ] && echo "port ${STUB_SSH_PORT:-22}"
 exit 0

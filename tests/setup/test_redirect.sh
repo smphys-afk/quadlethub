@@ -82,6 +82,11 @@ test_keeps_address_bound_listener() { new_case
 test_remove_says_untick() { new_case; run >/dev/null; rc=$(run --remove)
   ok remove-untick '[ "$rc" = 0 ] && grep -qi "untick" "$T/out"'; }
 
+# The VPS path: no Traefik entry (Pangolin brings its own), ports given by vps-prep.sh.
+test_ports_flag() { new_case; rm -rf "$QH_HOME/.config/containers/systemd/traefik"; unset QH_HOME; rc=$(run --ports 8080,8443)
+  ok ports '[ "$rc" = 0 ] && grep -q "tcp dport 80 redirect to :8080" "$(R)" && grep -q "tcp dport 443 redirect to :8443" "$(R)"'
+  for bad in 80,8443 8080 8080,x 8080,99999; do rc=$(run --ports "$bad"); ok "ports-bad-$bad" '[ "$rc" = 2 ] && grep -q "ports" "$T/err"'; done; }
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "redirect.sh tests: $passed passed, $fails failed"
 [ "$fails" = 0 ]

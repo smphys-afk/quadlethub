@@ -11,9 +11,10 @@ fails=0; passed=0
 new_case() {
   T=$(mktemp -d); export STUB_LOG="$T/log" QH_ETC="$T/etc" QH_HOME_ROOT="$T/home" QH_RUN="$T/run" QH_FAKE_UID=0
   export QH_OS_RELEASE="$T/os-release" STUB_LINGER=no
-  unset STUB_SSHD_BAD SUDO_USER; : > "$STUB_LOG"
-  mkdir -p "$QH_ETC/ssh/sshd_config.d" "$QH_HOME_ROOT/root" "$QH_RUN/user"
-  printf 'ID=debian\nVERSION_ID="13"\n' > "$QH_OS_RELEASE"
+  unset STUB_SSHD_BAD SUDO_USER STUB_FIREWALLD STUB_SSH_PORT; : > "$STUB_LOG"
+  export STUB_UFW_RULES="$T/ufw-rules" STUB_UFW_STATUS=inactive STUB_DPKG="ufw fail2ban unattended-upgrades nftables"; : > "$STUB_UFW_RULES"
+  mkdir -p "$QH_ETC/ssh/sshd_config.d" "$QH_ETC/systemd/system" "$QH_HOME_ROOT/root" "$QH_RUN/user"; export QH_KEYRINGS="$T/keyrings"
+  printf 'ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\n' > "$QH_OS_RELEASE"
   printf 'root:x:0:0:root:%s/root:/bin/bash\n' "$QH_HOME_ROOT" > "$QH_ETC/passwd"
   printf 'root:x:0:\nsudo:x:27:\n' > "$QH_ETC/group"
   printf 'someone:100000:65536\n' > "$QH_ETC/subuid"; cp "$QH_ETC/subuid" "$QH_ETC/subgid"
@@ -80,7 +81,7 @@ test_no_include_skips_ssh() { new_case; root_key; : > "$QH_ETC/ssh/sshd_config";
   ok no-include '[ "$rc" = 0 ] && [ ! -e "$(SNIP)" ] && grep -q "sshd_config.d" "$T/out"'; }
 
 test_dry_run_changes_nothing() { new_case; root_key; cp -r "$QH_ETC" "$T/etc-before"; rc=$(run --admin alice --dry-run)
-  ok dry '[ "$rc" = 0 ] && [ ! -s "$STUB_LOG" ] && diff -r "$T/etc-before" "$QH_ETC" >/dev/null && [ ! -e "$QH_HOME_ROOT/alice" ]'
+  ok dry '[ "$rc" = 0 ] && ! grep -qE "^(useradd|usermod|passwd|chown|ufw (allow|--force)|apt-get|modprobe|fail2ban-client|curl|systemctl (reload|enable|restart|daemon-reload)|nft -f|loginctl enable)" "$STUB_LOG" && diff -r "$T/etc-before" "$QH_ETC" >/dev/null && [ ! -e "$QH_HOME_ROOT/alice" ]'
   ok dry-plan 'grep -q "would: create user quadlethub" "$T/out" && grep -q "would: create admin alice" "$T/out"'; }
 
 test_rerun_is_noop() { new_case; root_key; run --admin alice >/dev/null; : > "$STUB_LOG"; export STUB_LINGER=yes; rc=$(run --admin alice)
@@ -88,6 +89,70 @@ test_rerun_is_noop() { new_case; root_key; run --admin alice >/dev/null; : > "$S
 
 test_unknown_option() { new_case; rc=$(run --bogus)
   ok unknown '[ "$rc" = 2 ] && grep -q "unknown option --bogus" "$T/err"'; }
+
+# --- Task 3: firewall, redirect, WireGuard, fail2ban, updates, Tailscale, remove ---
+L() { grep -n "$1" "$STUB_LOG" | head -1 | cut -d: -f1; }
+F2B() { echo "$QH_ETC/fail2ban/$1/quadlethub-pangolin.conf"; }
+
+test_installs_missing_packages() { new_case; export STUB_DPKG="nftables"; rc=$(run)
+  ok apt '[ "$rc" = 0 ] && grep -q "^apt-get install -y ufw fail2ban unattended-upgrades$" "$STUB_LOG"'
+  new_case; rc=$(run); ok apt-none '! grep -q "^apt-get install" "$STUB_LOG"'; }
+
+test_ufw_allows_ssh_first() { new_case; export STUB_SSH_PORT=2222; rc=$(run)
+  ok ufw-ssh '[ "$rc" = 0 ] && grep -q "^ufw allow 2222/tcp comment quadlethub-ssh$" "$STUB_LOG"'
+  ok ufw-order '[ "$(L "^ufw allow 2222")" -lt "$(L "^ufw --force enable")" ]'
+  ok ufw-web 'grep -q "^ufw allow 8080,8443/tcp comment quadlethub-web$" "$STUB_LOG"'
+  ok ufw-wg 'grep -q "^ufw allow 51820,21820/udp comment quadlethub-wg$" "$STUB_LOG"'
+  ok ufw-no-tailscale '! grep -q "tailscale0" "$STUB_LOG"'; }
+
+test_ufw_already_active_not_reenabled() { new_case; export STUB_UFW_STATUS=active; rc=$(run)
+  ok ufw-active '[ "$rc" = 0 ] && ! grep -q "^ufw --force enable" "$STUB_LOG"'; }
+
+test_refuses_firewalld() { new_case; export STUB_FIREWALLD=1; rc=$(run)
+  ok firewalld '[ "$rc" = 2 ] && grep -q "firewalld" "$T/err" && ! grep -qE "^(useradd|ufw|apt-get)" "$STUB_LOG"'; }
+
+test_redirect() { new_case; rc=$(run)
+  ok redirect '[ "$rc" = 0 ] && grep -q "tcp dport 443 redirect to :8443" "$QH_ETC/quadlethub/redirect.nft" && grep -q "tcp dport 80 redirect to :8080" "$QH_ETC/quadlethub/redirect.nft"'; }
+
+test_wireguard_module() { new_case; rc=$(run)
+  ok wg '[ "$rc" = 0 ] && grep -qx "wireguard" "$QH_ETC/modules-load.d/quadlethub-wireguard.conf" && grep -q "^modprobe wireguard$" "$STUB_LOG"'; }
+
+test_fail2ban_files() { new_case; rc=$(run)
+  ok f2b-files '[ "$rc" = 0 ] && [ "$(stat -c %a "$(F2B filter.d)")" = 644 ] && [ "$(stat -c %a "$(F2B jail.d)")" = 644 ]'
+  ok f2b-jail 'grep -q "journalpath=/var/log/journal" "$(F2B jail.d)" && grep -q "^maxretry = 5$" "$(F2B jail.d)" && grep -q "^bantime.maxtime   = 1w$" "$(F2B jail.d)" && grep -q "100.64.0.0/10" "$(F2B jail.d)"'
+  ok f2b-reload 'grep -q "^systemctl enable --now fail2ban" "$STUB_LOG" && grep -q "^fail2ban-client reload$" "$STUB_LOG"'; }
+
+# fail2ban's <ADDR> is its own IP pattern; Python's re stands in for it here.
+test_fail2ban_regex_anchor() { new_case
+  local re; re=$(sed -n 's/^failregex = //p' "$ROOT/core/vps/fail2ban-pangolin-filter.conf")
+  got=$(RE="$re" python3 -I -c '
+import os, re
+r = re.compile(os.environ["RE"].replace("<ADDR>", r"(?P<ip>[0-9a-f.:]+?)"))
+for l in ["2026-12-11T05:52:49+00:00 [\x1b[32minfo\x1b[39m]: Username or password incorrect. Email: admin@example.com. IP: 192.0.2.10.",
+          "2026-12-11T05:52:49+00:00 [info]: Two-factor code incorrect. Email: x. IP: 198.51.100.1. IP: 192.0.2.10.\\n",
+          "2026-12-11T05:52:49+00:00 [info]: Logged in. Email: a@example.com. IP: 203.0.113.9."]:
+    m = r.search(l); print(m.group("ip") if m else "-")')
+  ok f2b-regex '[ "$got" = "$(printf "192.0.2.10\n192.0.2.10\n-")" ]'; }
+
+test_auto_updates() { new_case; rc=$(run); local f="$QH_ETC/apt/apt.conf.d/20auto-upgrades"
+  ok updates '[ "$rc" = 0 ] && grep -q "APT::Periodic::Update-Package-Lists \"1\";" "$f" && grep -q "APT::Periodic::Unattended-Upgrade \"1\";" "$f"'; }
+
+test_tailscale_optional() { new_case; rc=$(run)
+  ok ts-off '[ "$rc" = 0 ] && ! grep -q tailscale "$STUB_LOG"'
+  new_case; rc=$(run --tailscale)
+  ok ts-repo '[ "$rc" = 0 ] && grep -q "^curl .*https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg" "$STUB_LOG" && grep -q "^apt-get install -y tailscale$" "$STUB_LOG"'
+  ok ts-list 'grep -q "https://pkgs.tailscale.com/stable/debian trixie main" "$QH_ETC/apt/sources.list.d/tailscale.list"'
+  ok ts-ufw 'grep -q "^ufw allow in on tailscale0 comment quadlethub-tailscale$" "$STUB_LOG"'
+  ok ts-up 'grep -q "sudo tailscale up" "$T/out"'; }
+
+test_remove_only_own() { new_case; run >/dev/null; echo "443/tcp ALLOW IN Anywhere" >> "$STUB_UFW_RULES"; : > "$STUB_LOG"; rc=$(run --remove)
+  ok rm-rc '[ "$rc" = 0 ]'
+  ok rm-ufw '! grep -qE "# quadlethub-(web|wg|tailscale)$" "$STUB_UFW_RULES" && grep -q "^443/tcp ALLOW IN Anywhere$" "$STUB_UFW_RULES" && grep -q "quadlethub-ssh" "$STUB_UFW_RULES"'
+  ok rm-files '[ ! -e "$(F2B jail.d)" ] && [ ! -e "$(F2B filter.d)" ] && [ ! -e "$QH_ETC/modules-load.d/quadlethub-wireguard.conf" ] && [ ! -e "$QH_ETC/quadlethub/redirect.nft" ] && [ ! -e "$(MARK)" ]'
+  ok rm-keeps-user 'grep -q "^quadlethub:" "$QH_ETC/passwd" && ! grep -q "userdel" "$STUB_LOG" && grep -q "userdel -r quadlethub" "$T/out"'; }
+
+test_rerun_is_noop_full() { new_case; run --tailscale >/dev/null; export STUB_LINGER=yes STUB_UFW_STATUS=active STUB_DPKG="$STUB_DPKG tailscale"; : > "$STUB_LOG"; rc=$(run --tailscale)
+  ok rerun-full '[ "$rc" = 0 ] && ! grep -qE "^(ufw allow|ufw --force|apt-get|modprobe|fail2ban-client|curl)" "$STUB_LOG" && grep -q "nothing to change" "$T/out"'; }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do $t; done
 echo "vps-prep.sh tests: $passed passed, $fails failed"

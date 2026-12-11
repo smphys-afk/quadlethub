@@ -5,3 +5,5 @@ My-Home.duckdns.org
 file: tests/setup/test_scans.sh
 # Podman's default network ranges (10.88.x bridge, 10.89.x pool), trusted as proxies in catalog/nextcloud
 10.88.0.0/14
+# Tailscale's whole address range (generic, every tailnet): fail2ban never bans it (core/vps/).
+100.64.0.0/10

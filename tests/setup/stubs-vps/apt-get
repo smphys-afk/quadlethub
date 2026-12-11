@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+echo "apt-get $*" >> "$STUB_LOG"
