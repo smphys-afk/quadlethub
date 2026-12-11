@@ -1,0 +1,49 @@
+---
+layout: ../../layouts/DocsLayout.astro
+title: "Walkthrough: a whole stack"
+description: A real install of twelve apps behind Traefik, start to finish, then the first steps in the browser.
+---
+
+import TerminalDemo from '../../components/TerminalDemo.astro';
+
+This is a real install, recorded on a Fedora PC as an ordinary user: Traefik first, then one app after
+another, each from its own zip and `./setup.sh`. At the end every app answers at its own https address,
+and the last command shows how much memory each container uses.
+
+<TerminalDemo
+  id="full-stack"
+  title="Terminal recording: installing a full QuadletHub stack"
+  caption="Recorded on a Fedora PC with the zips from this site (own domain on Cloudflare, Traefik, clean addresses)."
+/>
+
+## What you need
+
+- A Linux machine with Podman 5 or newer: see [Install Podman 5](/quadlethub/docs/install-podman).
+- An ordinary user whose services keep running after logout: see [Rootless basics](/quadlethub/docs/rootless-basics).
+- A name for your apps: a free DuckDNS name or your own domain, see
+  [Traefik and HTTPS names](/quadlethub/docs/traefik-duckdns).
+
+## In the terminal
+
+1. **Traefik first.** On the [Traefik](/quadlethub/apps/traefik) page, enter your DuckDNS name or domain,
+   download the zip, and on the machine: `unzip traefik.zip && cd traefik && ./setup.sh`. It asks for your
+   DuckDNS or Cloudflare token once.
+2. **Then each app.** On each app's page, tick **Use Traefik (HTTPS with your domain)**, enter the same
+   name, download, and run `unzip <app>.zip && cd <app> && ./setup.sh`. Each one ends with its address,
+   and with a **Next:** line when there is something to do in the browser.
+3. **Optional: addresses without `:8443`.** See [Clean addresses](/quadlethub/docs/traefik-duckdns#clean-addresses-no-8443).
+   The recording above uses them.
+
+## In the browser
+
+- **Pocket ID:** `setup.sh` prints the address to open right away: `https://pocket-id.<your name>/signup/setup`.
+  Create the admin account there, with a passkey, before anyone else can.
+- **Homepage** lists the other apps by itself: each app you install later joins its list.
+- **Vaultwarden** starts with sign-up turned off, so nobody can make an account yet. Its README's
+  **First accounts** section shows how to open a short sign-up window for your own accounts, then close it.
+
+## Where to go next
+
+- Each app's page has its own install recording under **Install**.
+- Keep it running: [Updates and backups](/quadlethub/docs/updates-and-backups).
+- Something went wrong? See [Troubleshooting](/quadlethub/docs/troubleshooting).

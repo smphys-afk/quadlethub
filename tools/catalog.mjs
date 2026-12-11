@@ -168,6 +168,9 @@ export function validateApp(app, all) {
     errors.push(...privilegeErrors(file, text));
     if (!drop) errors.push(`${file}: needs DropCapability=ALL`);
     if (!nnp) errors.push(`${file}: needs NoNewPrivileges=true`);
+    // The Why page promises both: systemd restarts a failed container, and starts it at boot.
+    if (!/^Restart=(on-failure|always)$/m.test(text)) errors.push(`${file}: needs Restart=on-failure (or always)`);
+    if (!/^WantedBy=default\.target$/m.test(text)) errors.push(`${file}: needs WantedBy=default.target (start at boot)`);
   }
 
   for (const other of all) {

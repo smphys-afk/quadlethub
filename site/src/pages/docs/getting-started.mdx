@@ -64,7 +64,7 @@ READY
 | --- | --- | --- |
 | **Arch** | `x86_64` (normal PCs) or `aarch64` (ARM, e.g. Raspberry Pi 4/5). | Each app page says if it is x86 only. |
 | **AVX** | Whether the CPU has AVX instructions. Many older CPUs (and some Celerons and Pentiums) do not. | Not a problem: QuadletHub apps are tested without AVX. |
-| **RAM** | Total memory. | Each app lists its minimum RAM; add them up for the apps you plan to run. |
+| **RAM** | Total memory. | Each app shows a RAM budget; adding them up is a safe estimate ([Why](/quadlethub/why#app-memory) shows what each one used just after it started). |
 | **Distro** | Your Linux distribution. | Chapter 2 has install steps per distro. |
 | **Podman** | The installed Podman version. QuadletHub needs **5.0 or newer**. | See [Install Podman 5](/quadlethub/docs/install-podman). |
 | **systemd user session** | Whether your user has its own systemd, which runs the apps. | Usually means you used `su`; log in directly (SSH or desktop). See [Rootless basics](/quadlethub/docs/rootless-basics). |
@@ -115,6 +115,8 @@ the database's master password once and never saves it:
 
 ## Where to go next
 
+- Want to see it all first? [Walkthrough: a whole stack](/quadlethub/docs/walkthrough) is a real install of
+  twelve apps, recorded start to finish.
 - Coming from Docker? Read [Moving off Docker](/quadlethub/docs/moving-off-docker).
 - Want `https://jellyfin.myhome.duckdns.org` (or your own domain) instead of a port number? Read
   [Traefik and HTTPS names](/quadlethub/docs/traefik-duckdns).

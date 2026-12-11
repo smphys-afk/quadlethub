@@ -234,3 +234,12 @@ test("Jellyfin is only healthy once its real server answers", async () => {
   const apps = await loadCatalog(new URL("../../catalog", import.meta.url).pathname);
   assert.equal(apps.find((a) => a.id === "jellyfin").port.expect, "Healthy");
 });
+
+// The Why page says systemd restarts a failed container and starts it at boot: every unit must keep that true.
+test("rejects: a container without a restart policy or boot start", async () => {
+  for (const [from, msg] of [[/^Restart=on-failure\n/m, /Restart=/], [/^WantedBy=default.target\n/m, /WantedBy=default\.target/]]) {
+    const { dir, errors } = await mutated(edit("hello.container", from, ""));
+    await rm(dir, { recursive: true });
+    assert.ok(errors.some((e) => msg.test(e)), `${msg}: ${JSON.stringify(errors)}`);
+  }
+});

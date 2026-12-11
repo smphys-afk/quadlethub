@@ -43,6 +43,17 @@ bash tests/install/run-app.sh <app> plain
 bash tests/install/run-app.sh <app> traefik
 ```
 
+## Help wanted
+
+Reports of edge cases help most, especially:
+
+- **SELinux and AppArmor:** an app that cannot read or write its folders on your system.
+- **Rootless ports:** Traefik on 443/80, or `redirect.sh`, on a firewall setup the guide does not cover.
+- **ARM64:** installs on a Raspberry Pi or another ARM board. CI installs every app on x86, and the
+  ARM-ready ones on ARM64 cloud machines, but not on real boards.
+
+Open an issue with your distribution, Podman version (`podman --version`) and what `setup.sh` printed.
+
 ## Licence
 
 [MIT](LICENSE). The apps themselves are their authors' work, under their own licences; QuadletHub

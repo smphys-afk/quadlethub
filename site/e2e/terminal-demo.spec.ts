@@ -23,3 +23,13 @@ test('the home page plays the whole-stack recording', async ({ page }) => {
   await expect(demo.locator('.ap-player')).toBeVisible();
   await expect(demo.getByRole('link', { name: 'Download the recording' })).toHaveAttribute('href', '/quadlethub/casts/full-stack.cast');
 });
+
+test('the walkthrough plays the whole stack and is in the guide', async ({ page }) => {
+  await page.goto('/quadlethub/docs/walkthrough');
+  await expect(page.getByRole('heading', { level: 1, name: 'Walkthrough: a whole stack' })).toBeVisible();
+  const demo = page.getByTestId('terminal-demo');
+  await demo.scrollIntoViewIfNeeded();
+  await expect(demo.locator('.ap-player')).toBeVisible();
+  await page.goto('/quadlethub/docs');
+  await expect(page.getByRole('link', { name: 'Walkthrough: a whole stack' }).first()).toBeVisible();
+});

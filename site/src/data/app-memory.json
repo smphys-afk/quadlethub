@@ -1,0 +1,102 @@
+{
+  "measured": "11 December 2026",
+  "machine": "a Fedora PC (Intel Core i5-6600 from 2015, 16 GB RAM) as an ordinary user, rootless Podman 6.2",
+  "apps": [
+    {
+      "id": "adguard-home",
+      "mb": 47
+    },
+    {
+      "id": "arr",
+      "mb": 1166
+    },
+    {
+      "id": "beszel",
+      "mb": 12
+    },
+    {
+      "id": "beszel-agent",
+      "mb": 4
+    },
+    {
+      "id": "forgejo",
+      "mb": 108
+    },
+    {
+      "id": "homepage",
+      "mb": 105
+    },
+    {
+      "id": "immich",
+      "mb": 1678
+    },
+    {
+      "id": "infisical",
+      "mb": 1278
+    },
+    {
+      "id": "jellyfin",
+      "mb": 169
+    },
+    {
+      "id": "kiwix",
+      "mb": 3
+    },
+    {
+      "id": "lubelogger",
+      "mb": 44
+    },
+    {
+      "id": "metube",
+      "mb": 66
+    },
+    {
+      "id": "navidrome",
+      "mb": 14
+    },
+    {
+      "id": "nextcloud",
+      "mb": 204
+    },
+    {
+      "id": "ntfy",
+      "mb": 15
+    },
+    {
+      "id": "pocket-id",
+      "mb": 12
+    },
+    {
+      "id": "restic-server",
+      "mb": 3
+    },
+    {
+      "id": "searxng",
+      "mb": 106
+    },
+    {
+      "id": "slskd",
+      "mb": 169
+    },
+    {
+      "id": "traefik",
+      "mb": 19
+    },
+    {
+      "id": "uptime-kuma",
+      "mb": 112
+    },
+    {
+      "id": "vaultwarden",
+      "mb": 7
+    },
+    {
+      "id": "backup",
+      "timer": true
+    },
+    {
+      "id": "heartbeat",
+      "timer": true
+    }
+  ]
+}

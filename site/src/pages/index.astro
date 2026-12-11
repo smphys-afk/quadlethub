@@ -10,6 +10,7 @@ import Container from '../components/Container.astro';
 import TerminalDemo from '../components/TerminalDemo.astro';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { url } from '../lib/url';
 const fullStack = existsSync(join(process.cwd(), 'public', 'casts', 'full-stack.cast'));
 ---
 
@@ -28,6 +29,7 @@ const fullStack = existsSync(join(process.cwd(), 'public', 'casts', 'full-stack.
           <p class="mt-2 max-w-3xl text-text-muted">
             One machine, one user, no root: Traefik first, then each app's zip and <code>./setup.sh</code>.
             Every app ends up at its own https address with one wildcard certificate.
+            <a href={url('/docs/walkthrough')} class="text-primary-light underline">Step by step</a>.
           </p>
           <TerminalDemo
             id="full-stack"

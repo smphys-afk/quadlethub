@@ -10,9 +10,9 @@ test('home strip shows the old-machine numbers and links to /why', async ({ page
 
 test('/why shows the three servers, the command and counted security facts', async ({ page }) => {
   await page.goto('/quadlethub/why');
-  const rows = page.locator('table tbody tr');
+  const rows = page.locator('table').first().locator('tbody tr');
   await expect(rows).toHaveCount(3);
-  for (const s of ['Server 1', 'Server 2', 'Server 3']) await expect(page.locator('table')).toContainText(s);
+  for (const s of ['Server 1', 'Server 2', 'Server 3']) await expect(page.locator('table').first()).toContainText(s);
   await expect(page.locator('main')).toContainText('measured 10 Dec 2026');
   // Honest about where the numbers come from: the owner's own setup, not QuadletHub installs.
   await expect(page.locator('main')).toContainText('not installed from QuadletHub');
@@ -53,4 +53,20 @@ test('/why claims only what is true: root on the host, image named by the catalo
   await expect(main).toContainText('never as root on the host');
   await expect(main).toContainText('exactly the image the catalog names');
   await expect(main).not.toContainText('exactly what was tested');
+});
+
+test('why page: per-app memory says how it was measured, and why Quadlets', async ({ page }) => {
+  await page.goto('/quadlethub/why');
+  await expect(page.getByText('not a benchmark under load')).toBeVisible();
+  const table = page.getByRole('region', { name: 'Each app, just after it starts' }).getByRole('table');
+  await expect(table.getByRole('row', { name: /Jellyfin\s+169 MB\s+1024 MB/ })).toBeVisible();
+  await expect(table.getByRole('row', { name: /Backups.*runs on a timer/ })).toBeVisible();
+  await expect(page.getByText('about 20 seconds after its first start')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Why Quadlets, not Docker Compose' })).toBeVisible();
+});
+
+test('app pages show a RAM budget, not a minimum', async ({ page }) => {
+  await page.goto('/quadlethub/apps/jellyfin');
+  await expect(page.getByText('RAM budget 1024 MB')).toBeVisible();
+  await expect(page.getByText(/min RAM/)).toHaveCount(0);
 });

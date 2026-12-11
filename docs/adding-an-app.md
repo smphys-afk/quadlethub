@@ -41,6 +41,9 @@ tools/new-app gen --id app --compose compose.yml --main app --port 8094:3000 --l
 - `app.yaml`: replace every `TODO` (name, description, category, upstream, `min_ram_mb`), set
   `requires_https: true` if logins or passkeys need HTTPS, and add `fields:` for anything the user
   must choose (for example a media folder: `{id: media_path, label: Media folder, type: path}`).
+- Health: `setup.sh` waits until the app's page (`port.path`) answers before it says "running". If the
+  app first shows a temporary startup page that already answers 200, add `expect:` to `port` with a
+  word only the real page contains (Jellyfin: `port: {host: 8096, container: 8096, path: /health, expect: Healthy}`).
 - `README.md.tmpl`: the first login, where the data lives, what to back up, and **why** for every
   loosened setting.
 - Template variables every app has: `tz`, `mem`, `port`, `traefik`, `subdomain`, `domain`, `https_port`,

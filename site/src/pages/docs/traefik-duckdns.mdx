@@ -11,6 +11,17 @@ certificate, and the apps no longer publish ports of their own. Want it without 
 
 Traefik is optional. Some apps (Vaultwarden, Pocket ID) need HTTPS and can only be installed with it.
 
+## DuckDNS or your own domain?
+
+Both give the same result: every app at its own name (`vault.…` instead of an address and a port
+number to remember), one wildcard certificate for all of them, and nothing opened to the internet.
+Names with real certificates also matter for logins: passkeys, which Pocket ID uses, only work on
+HTTPS pages.
+
+- **DuckDNS** is free and the default. You depend on the DuckDNS service staying up.
+- **Your own domain** (DNS on Cloudflare) is your own name, and does not depend on DuckDNS. It costs
+  whatever your registrar charges for the domain each year.
+
 ## 1. Make a DuckDNS name
 
 1. Sign in at [duckdns.org](https://www.duckdns.org) (with a GitHub, Google or other account).
