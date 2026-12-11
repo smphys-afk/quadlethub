@@ -55,6 +55,13 @@ test("path validation", () => {
   assert.equal(r.ok, false);
   assert.match(r.error, /absolute/);
   assert.deepEqual(validateValue({ id: "p", type: "path" }, "/mnt/My Movies"), { ok: true, value: "/mnt/My Movies" });
+  assert.equal(validateValue({ id: "p", type: "path" }, "/mnt/media/").ok, true);
+});
+
+test("path validation refuses every spelling of a whole tree", () => {
+  for (const bad of ["/", "/.", "//", "/./", "/home/you/.", "/home/./you", "/mnt//media", "/mnt/..", "/mnt/../etc"]) {
+    assert.equal(validateValue({ id: "p", type: "path" }, bad).ok, false, bad);
+  }
 });
 
 test("mem validation", () => {
@@ -83,6 +90,11 @@ test("required and empty", () => {
 test("email and bool", () => {
   assert.equal(validateValue({ id: "e", type: "email" }, "you@example.com").ok, true);
   assert.equal(validateValue({ id: "e", type: "email" }, "nope").ok, false);
+  assert.equal(validateValue({ id: "e", type: "email" }, "first.last+qh@example.com").ok, true);
+  // The value lands in a systemd Environment= line: % is a specifier, quotes and $ change the value.
+  for (const bad of ["x%n@example.com", 'a"b@example.com', "a'b@example.com", "a$b@example.com", "a`b@example.com", "a\\b@example.com"]) {
+    assert.equal(validateValue({ id: "e", type: "email" }, bad).ok, false, bad);
+  }
   assert.deepEqual(validateValue({ id: "b", type: "bool" }, "true"), { ok: true, value: true });
   assert.deepEqual(validateValue({ id: "b", type: "bool" }, ""), { ok: true, value: false });
 });

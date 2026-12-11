@@ -110,7 +110,9 @@ export function validateValue(field, raw) {
       // ":" and "," would add mount options, "%" is a systemd specifier; quotes, "$", "\\" and "`" have no
       // place in a folder name we mount. "/" itself and ".." would hand over far more than one folder.
       if (/[:,%\\"'$`]/.test(v)) return fail("may not contain : , % \\ \" ' $ or `; rename the folder or pick another");
-      if (v === "/" || /(^|\/)\.\.(\/|$)/.test(v)) return fail("must be a folder below /, without '..'");
+      // "/", "/.", "//" or a "." / ".." step all name a bigger tree than the folder shown: one folder, plainly.
+      if (v === "/" || v.replace(/\/$/, "").split("/").slice(1).some((p) => p === "" || p === "." || p === ".."))
+        return fail("must be a folder below /, written plainly (no '.', '..' or '//')");
       return { ok: true, value: v };
     case "mem":
       if (!/^[1-9]\d*[mg]$/.test(v)) return fail("must be a size like 256m or 2g");
@@ -138,7 +140,8 @@ export function validateValue(field, raw) {
       return { ok: true, value: s };
     }
     case "email":
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return fail("is not an email address");
+      // It lands in systemd Environment= lines: no %, quotes, $, ` or \\ (they would change the value).
+      if (!/^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(v)) return fail("is not an email address");
       return { ok: true, value: v };
     case "string":
     case undefined:
