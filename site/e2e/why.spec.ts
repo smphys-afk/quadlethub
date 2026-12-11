@@ -17,7 +17,7 @@ test('/why shows the three servers, the command and counted security facts', asy
   // Honest about where the numbers come from: the owner's own setup, not QuadletHub installs.
   await expect(page.locator('main')).toContainText('not installed from QuadletHub');
   await expect(page.locator('pre')).toContainText('free -m');
-  await expect(page.locator('main')).toContainText('38 of 38 containers');
+  await expect(page.locator('main')).toContainText('42 of 42 containers');
   await expect(page.locator('main')).toContainText("No container shares the host's network");
 });
 

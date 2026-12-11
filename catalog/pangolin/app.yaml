@@ -30,5 +30,5 @@ fields:
   - {id: acme_email, label: Email for Let's Encrypt (optional), type: email, required: false, help: "only for certificate problems; leave empty for none"}
 members: []
 files: []
-hidden: true
+hidden: false
 next: "open https://pangolin.{{base_domain}}/auth/initial-setup, paste the setup token shown above, and create your admin; then turn on 2FA (README). Its certificate arrives in about half a minute: if the browser warns, wait and reload."

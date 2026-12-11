@@ -20,5 +20,5 @@ fields:
   - {id: on_vps, label: This machine is the Pangolin VPS itself, type: bool, default: false, help: "tick it for Newt on the VPS that runs Pangolin (apps on the VPS); leave it off at home"}
 members: []
 files: []
-hidden: true
+hidden: false
 next: "the dashboard (Sites) shows this site Online within a minute. Then download apps with 'Behind Pangolin' ticked."
