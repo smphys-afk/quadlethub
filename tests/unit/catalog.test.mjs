@@ -146,7 +146,8 @@ test("rejects: unknown secret charset", async () => {
 
 const REAL = new URL("../../catalog", import.meta.url).pathname;
 test("securityFacts on the real catalog", async () => {
-  const f = securityFacts(await loadCatalog(REAL));
+  // As the Why page counts them: listed apps only (site/scripts/generate-catalog.mjs).
+  const f = securityFacts((await loadCatalog(REAL)).filter((a) => !a.hidden));
   assert.equal(f.apps, 25);   // 23 apps + Backups + Disk heartbeat (no container) (its nightly container is a podman run: see /why and test_backup.sh)
   assert.equal(f.containers, 38);
   assert.equal(f.dropAll, 38);

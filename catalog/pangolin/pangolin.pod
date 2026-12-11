@@ -1,0 +1,18 @@
+# Pangolin, Gerbil and Pangolin's Traefik share one network namespace and talk over localhost, as in
+# Pangolin's own Podman guide. pasta keeps visitors' real addresses, which fail2ban and Pangolin's
+# rules rely on. This pod is the VPS's only public listener besides SSH.
+[Unit]
+Description=Pangolin pod (QuadletHub)
+
+[Pod]
+PodName=pangolin
+Network=pasta
+# High ports only: vps-prep.sh redirects 80 -> 8080 and 443 -> 8443 in the kernel.
+PublishPort=8080:8080/tcp
+PublishPort=8443:8443/tcp
+# WireGuard: 51820 for sites (Newt), 21820 for the Pangolin client apps.
+PublishPort=51820:51820/udp
+PublishPort=21820:21820/udp
+
+[Install]
+WantedBy=default.target

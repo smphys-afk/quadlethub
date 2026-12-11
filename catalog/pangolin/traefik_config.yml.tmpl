@@ -1,0 +1,62 @@
+# Traefik static configuration for Pangolin, written by QuadletHub.
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+api:
+  dashboard: false
+
+providers:
+  # Pangolin hands Traefik the routes for your resources.
+  http:
+    endpoint: "http://localhost:3001/api/v1/traefik-config"
+    pollInterval: "5s"
+  # The dashboard's own routes.
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+experimental:
+  plugins:
+    badger:
+      moduleName: "github.com/fosrl/badger"
+      version: "v1.8.0"
+
+log:
+  level: INFO
+
+entryPoints:
+  web:
+    address: ":8080"
+    http:
+      redirections:
+        entryPoint:
+          # vps-prep.sh redirects 443 to 8443, so addresses carry no port.
+          to: ":443"
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":8443"
+    transport:
+      respondingTimeouts:
+        readTimeout: "30m"
+    http:
+      encodedCharacters:
+        allowEncodedSlash: true
+        allowEncodedQuestionMark: true
+{{#acme}}
+
+certificatesResolvers:
+  {{dns_provider}}:
+    acme:
+{{#acme_email}}
+      email: "{{acme_email}}"
+{{/acme_email}}
+      storage: "/letsencrypt/acme.json"
+      dnsChallenge:
+        provider: {{dns_provider}}
+        # Check the TXT record against public resolvers, not the VPS provider's.
+        resolvers:
+          - "1.1.1.1:53"
+          - "9.9.9.9:53"
+{{/acme}}

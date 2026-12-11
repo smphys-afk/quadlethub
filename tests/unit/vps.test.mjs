@@ -112,3 +112,63 @@ test("form: a VPS app has no 'Use Traefik' toggle", async () => {
   const ids = formModel(app).map((f) => f.id);
   assert.ok(!ids.includes("traefik") && !ids.includes("subdomain"));
 });
+
+// ---- the real Pangolin entry ----
+const CAT = new URL("../../catalog", import.meta.url).pathname;
+const all = await loadCatalog(CAT);
+const pangolin = all.find((a) => a.id === "pangolin");
+const pv = { tz: "UTC", mem: "1g", domain: "vps.example.com" };
+
+test("pangolin: passes the catalog rules", () => {
+  assert.deepEqual(validateApp(pangolin, all), []);
+});
+
+test("pangolin: config.yml has no secret and the spec's settings", () => {
+  const c = buildPackage(pangolin, pv, "", VPS)["pangolin/config/config.yml"];
+  assert.doesNotMatch(c, /secret:/);
+  for (const re of [/anonymous_usage: false/, /allow_raw_resources: false/, /log_failed_attempts: true/,
+    /internal_hostname: "localhost"/, /dashboard_url: "https:\/\/pangolin\.vps\.example\.com"/,
+    /base_endpoint: "pangolin\.vps\.example\.com"/, /cert_resolver: "cloudflare"/]) assert.match(c, re);
+});
+
+test("pangolin: the server secret is a generated Podman secret, read from the environment", () => {
+  const f = buildPackage(pangolin, pv, "", VPS);
+  assert.match(f["pangolin/units/pangolin.container"], /^Secret=pangolin_server_secret,type=env,target=SERVER_SECRET$/m);
+  assert.match(f["pangolin/quadlethub.env"], /^QH_SECRETS_GEN='pangolin_server_secret:64:hex'$/m);
+});
+
+test("pangolin: Gerbil gets NET_ADMIN and nothing else", () => {
+  const g = buildPackage(pangolin, pv, "", VPS)["pangolin/units/gerbil.container"];
+  assert.deepEqual(g.split("\n").filter((l) => l.startsWith("AddCapability=")), ["AddCapability=NET_ADMIN"]);
+  assert.match(g, /^DropCapability=ALL$/m);
+});
+
+test("pangolin: the domain is normalised, a wildcard is refused", () => {
+  const c = buildPackage(pangolin, { ...pv, domain: "VPS.Example.com." }, "", VPS)["pangolin/config/config.yml"];
+  assert.match(c, /base_domain: "vps\.example\.com"/);
+  assert.throws(() => buildPackage(pangolin, { ...pv, domain: "*.vps.example.com" }, "", VPS), /domain/);
+});
+
+test("pangolin: Let's Encrypt email only when given; no certificate resolver with acme off", () => {
+  const t = (v) => buildPackage(pangolin, { ...pv, ...v }, "", VPS)["pangolin/config/traefik_config.yml"];
+  assert.doesNotMatch(t({}), /email:/);
+  assert.match(t({ acme_email: "me@example.com" }), /email: "me@example\.com"/);
+  assert.doesNotMatch(t({ acme: false }), /certificatesResolvers/);
+  const d = buildPackage(pangolin, { ...pv, acme: false }, "", VPS)["pangolin/config/traefik-dynamic.yml"];
+  assert.doesNotMatch(d, /certResolver/);
+});
+
+test("pangolin: the DNS token secret follows the provider", () => {
+  const cf = buildPackage(pangolin, pv, "", VPS);
+  assert.match(cf["pangolin/units/pangolin-traefik.container"], /pangolin_cloudflare_token/);
+  assert.match(cf["pangolin/quadlethub.env"], /^QH_SECRETS_ASK='pangolin_cloudflare_token'$/m);
+  const duck = buildPackage(pangolin, { ...pv, domain: "myhome" }, "", VPS);
+  assert.match(duck["pangolin/units/pangolin-traefik.container"], /pangolin_duckdns_token/);
+});
+
+test("pangolin: README carries the EE licence line and link", () => {
+  const r = buildPackage(pangolin, pv, "", VPS)["pangolin/README.md"];
+  assert.match(r, /Free for personal and hobbyist use, and for businesses\s+making less than \$100K USD gross annual revenue\./);
+  assert.match(r, /https:\/\/pangolin\.net\/fcl/);
+  assert.match(r, /AGPL-3/);
+});

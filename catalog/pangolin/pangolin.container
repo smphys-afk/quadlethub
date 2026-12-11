@@ -1,0 +1,38 @@
+# Pangolin: the dashboard, the API and the rules for every site and resource.
+[Unit]
+Description=Pangolin (QuadletHub)
+
+[Container]
+Image=docker.io/fosrl/pangolin:ee-1.28.3@sha256:be03171a2f79f0d925a389dd6169eb321fd99f3702d6b49c74f180253381ad82
+ContainerName=pangolin
+Pod=pangolin.pod
+User=1000:1000
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/app/.next/cache:U
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory={{mem}} --pids-limit=300
+Environment=HOME=/tmp
+Environment=TZ={{tz}}
+# Its database. config.yml (no secret in it) comes read-only from setup.sh's folder.
+Volume=pangolin-data.volume:/app/config:U
+Volume=%h/.config/quadlethub/pangolin/config.yml:/app/config/config.yml:ro,z
+# Traefik's certificates, read-only: Pangolin only reads them.
+Volume=pangolin-letsencrypt.volume:/app/config/letsencrypt:ro
+Secret=pangolin_server_secret,type=env,target=SERVER_SECRET
+HealthCmd=curl -fsS -o /dev/null http://localhost:3001/api/v1/
+HealthInterval=10s
+HealthTimeout=10s
+HealthRetries=15
+HealthStartPeriod=30s
+# Gerbil and Traefik start once Pangolin answers.
+Notify=healthy
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

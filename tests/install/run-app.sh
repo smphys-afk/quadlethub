@@ -87,6 +87,11 @@ install() { # <app-id>
       elif [ -n "$from" ]; then export "QH_SECRET_${s//-/_}=$(podman secret inspect --showsecret --format '{{.SecretData}}' "$from")"
       else export "QH_SECRET_${s//-/_}=qh-test-dummy"; fi
     done &&
+    # A VPS entry installs only after vps-prep.sh (root). Its marker, for this user, in a test-only /etc.
+    if [ "${QH_VPS:-0}" = 1 ]; then
+      export QH_ETC="$work/etc"; mkdir -p "$QH_ETC/quadlethub"
+      printf 'user=%s\nuid=%s\n' "$(id -un)" "$(id -u)" > "$QH_ETC/quadlethub/vps-prep.done"
+    fi &&
     QH_NONINTERACTIVE=1 ./setup.sh --yes)
 }
 
@@ -154,6 +159,12 @@ if [ "$QH_TRAEFIK" = 1 ] && [ -n "$QH_HOSTNAME" ]; then
 elif [ -n "$QH_PORT" ]; then
   url="http://127.0.0.1:$QH_PORT$QH_HEALTH_PATH"
   code=$(curl -s -o "$work/body" -w '%{http_code}' --max-time 10 "$url" || true)
+elif [ -n "$(node -e 'console.log((require(process.argv[1]).test_probe??{}).host??"")' "$values/$id.json")" ]; then
+  # "test_probe" in the values: {host, port, path, expect} for an entry with no port of its own (Pangolin:
+  # its dashboard API through the pod's Traefik, self-signed while ACME is off).
+  read -r ph pp ppath QH_HEALTH_EXPECT < <(node -e 'const p=require(process.argv[1]).test_probe;console.log([p.host,p.port,p.path,p.expect??""].join(" "))' "$values/$id.json")
+  url="https://$ph:$pp$ppath"
+  code=$(curl -sk -o "$work/body" -w '%{http_code}' --max-time 10 --resolve "$ph:$pp:127.0.0.1" "$url" || true)
 else
   url="" code=""
 fi
