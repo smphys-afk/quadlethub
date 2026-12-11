@@ -23,11 +23,12 @@ that are equal in the compose file (a database password and the app's copy of it
 import argparse, hashlib, json, os, re, shlex, subprocess, sys, time, uuid
 import yaml
 
-BASE = {"user": "65534", "ro": True, "tmp": ["/tmp"], "caps": [], "mem": "512m", "pids": 200}
+BASE = {"user": "65534", "ro": True, "tmp": ["/tmp"], "caps": [], "mem": "512m", "pids": 200, "lowport": None}
 BIGTMP = ["/tmp", "/run", "/var/tmp"]
 CAPS = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER", "NET_BIND_SERVICE"]
 SECRET_KEY = re.compile(r"(PASS(WORD)?|SECRET|TOKEN|API_?KEY|PRIVATE|SALT|ENCRYPTION|AUTH_?KEY|_KEY$|^KEY$|CREDENTIAL)", re.I)
 URL_CRED = re.compile(r"://[^/\s:@]*:[^@/\s]+@")
+LOWPORT_SYSCTL = "net.ipv4.ip_unprivileged_port_start"
 ROOTISH = ("", "0", "root", "0:0", "root:root")
 warnings = []
 
@@ -135,8 +136,13 @@ def parse_loosen(text):
             p["mem"] = tok[4:]
         elif tok.startswith("pids="):
             p["pids"] = int(tok[5:])
+        elif tok.startswith("lowport="):
+            v = tok[8:]
+            if not v.isdigit() or not 0 < int(v) < 1024:
+                sys.exit(f"--loosen lowport needs the container's port below 1024, got '{v}'")
+            p["lowport"] = int(v)
         else:
-            sys.exit(f"unknown --loosen option '{tok}' (rw, user=ID|img, tmp=/a+/b, cap=A+B, mem=1g, pids=N)")
+            sys.exit(f"unknown --loosen option '{tok}' (rw, user=ID|img, tmp=/a+/b, cap=A+B, lowport=N, mem=1g, pids=N)")
     return p
 
 
@@ -150,6 +156,8 @@ def loosen_text(prof):
         out.append("tmp=" + "+".join(prof["tmp"]))
     if prof["caps"]:
         out.append("cap=" + "+".join(prof["caps"]))
+    if prof.get("lowport"):
+        out.append(f"lowport={prof['lowport']}")
     return ",".join(out) or "(baseline, nothing loosened)"
 
 
@@ -162,7 +170,33 @@ def podman_flags(prof):
         f.append("--read-only")
     f += [f"--tmpfs={t}" for t in prof["tmp"]]
     f += [f"--cap-add={c}" for c in prof["caps"]]
+    if prof.get("lowport"):
+        f.append(f"--sysctl={LOWPORT_SYSCTL}={prof['lowport']}")
     return f
+
+
+# A failed start that names a path it could not write: nginx `mkdir() "/p" failed (30: Read-only file
+# system)`, `(13: Permission denied)`, Node `EROFS: read-only file system, open '/p'`.
+_PATH_ERR = re.compile(r"""["'](/[^"'\s]+)["']\)? failed \((?:30: Read-only file system|13: Permission denied)\)"""
+                       r"""|(?:EROFS|EACCES)[^'"]*['"](/[^'"\s]+)['"]""")
+
+
+def learn_paths(why):
+    """Folders to offer as writable tmpfs: the parent of each path a failed start could not write.
+    Top-level folders (/, /x's parent) are never offered: that is the whole filesystem."""
+    out = []
+    for m in _PATH_ERR.finditer(why or ""):
+        parent = os.path.dirname((m.group(1) or m.group(2)).rstrip("/"))
+        if parent.count("/") >= 1 and parent != "/" and parent not in out:
+            out.append(parent)
+    return out
+
+
+def low_port(exposed):
+    """The lowest port below 1024 the image exposes, or None."""
+    ports = [int(k.split("/")[0]) for k in (exposed or {}) if k.split("/")[0].isdigit()]
+    low = [p for p in ports if 0 < p < 1024]
+    return min(low) if low else None
 
 
 # ---------- gen ----------
@@ -235,6 +269,9 @@ def render_container(app, s, prof, nets, secrets, volnames, deps, pod=None, main
     L += [f"Tmpfs={t}" for t in prof["tmp"]]
     L.append("DropCapability=ALL")
     L += [f"AddCapability={c}" for c in prof["caps"]]
+    if prof.get("lowport"):
+        # Lets the container's own user listen on its low port, inside its network namespace only.
+        L.append(f"Sysctl={LOWPORT_SYSCTL}={prof['lowport']}")
     L.append("NoNewPrivileges=true")
     L.append(f"PodmanArgs=--memory={'{{mem}}' if main else prof['mem']} --pids-limit={prof['pids']}")
     if s["entry"]:
@@ -562,6 +599,10 @@ def cmd_probe(a):
         sys.exit("pull failed: " + r.stderr.strip())
     img_user = sh(["podman", "image", "inspect", "--format", "{{.Config.User}}", s["image"]]).stdout.strip()
     log(f"image default user: {img_user or 'root'}")
+    exposed = sh(["podman", "image", "inspect", "--format", "{{json .Config.ExposedPorts}}", s["image"]]).stdout.strip()
+    lowport = low_port(json.loads(exposed) if exposed.startswith("{") else None)
+    if lowport:
+        log(f"image listens on port {lowport} (below 1024): trials allow that port without a capability")
     sh(["podman", "network", "create", net])
 
     def make_vols(svc):
@@ -630,13 +671,24 @@ def cmd_probe(a):
                    ("root, writable rootfs", {"user": "0", "ro": False, "tmp": ["/tmp"]})]
         trials = 0
         found = None
+        learned = []  # folders that failed starts named as unwritable; offered as tmpfs owned by the user
         for caps in ([], CAPS):
             for label, p in ladder:
-                prof = {**BASE, **p, "caps": caps}
-                trials += 1
-                log(f"trial {trials}: {label}{' + all candidate caps' if caps else ', no caps'}")
-                ok, why = trial(prof)
-                log("   -> running" if ok else f"   -> failed: {why}")
+                for _ in range(6):  # one retry per newly learned folder, bounded
+                    prof = {**BASE, **p, "caps": caps, "lowport": lowport,
+                            "tmp": [f"{t}:U" if t in learned else t for t in p["tmp"]] +
+                                   [f"{x}:U" for x in learned if x not in p["tmp"]]}
+                    extra = f" + writable {' '.join(learned)}" if learned else ""
+                    trials += 1
+                    log(f"trial {trials}: {label}{extra}{' + all candidate caps' if caps else ', no caps'}")
+                    ok, why = trial(prof)
+                    log("   -> running" if ok else f"   -> failed: {why}")
+                    # a folder already offered (/run) can still be unwritable: it then becomes user-owned
+                    new = [x for x in learn_paths(why) if x not in learned]
+                    if ok or not new:
+                        break
+                    learned += new
+                    log(f"   -> learned: {' '.join(new)} must be writable; retrying with just that")
                 if ok:
                     found = prof
                     break
@@ -651,6 +703,15 @@ def cmd_probe(a):
                 log("   -> still running, not needed" if ok else "   -> needed")
                 if ok:
                     found = trial_prof
+        if found and found["lowport"] and "NET_BIND_SERVICE" not in found["caps"]:
+            trials += 1
+            log(f"trial {trials}: prune lowport={found['lowport']}")
+            ok, why = trial({**found, "lowport": None})
+            log("   -> still running, not needed" if ok else "   -> needed")
+            if ok:
+                found = {**found, "lowport": None}
+        if found and found["lowport"] and "NET_BIND_SERVICE" in found["caps"]:
+            found = {**found, "lowport": None}  # the capability already covers it
         if not found:
             log("\nNOTHING in the ladder kept it running. Either it needs more than this tool will grant"
                 " (privileged, devices, host network), or it is failing for a non-permission reason"

@@ -16,6 +16,13 @@ tools/new-app probe --image docker.io/org/app:1.2.3
 tools/new-app probe --compose compose.yml --service app --with db
 ```
 
+When a start fails because the app cannot write a folder (`mkdir() "/var/cache/nginx/client_temp" failed
+(30: Read-only file system)`, `Permission denied`, `EROFS`), the probe makes just that folder a small
+writable in-memory folder owned by the app's user (`tmp=/var/cache/nginx:U`) and tries again, before it
+ever makes the whole filesystem writable. When the image listens on a port below 1024 (nginx on 80), it
+lets the app's user open that port inside the container's own network (`lowport=80`, written as
+`Sysctl=net.ipv4.ip_unprivileged_port_start=80`) instead of adding the `NET_BIND_SERVICE` capability.
+
 It ends with the `--loosen` option to pass to `gen`. "Running" is not "working": open the app
 afterwards and use it for a minute.
 
