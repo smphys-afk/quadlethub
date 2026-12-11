@@ -100,10 +100,6 @@ if [ "$dry" = 0 ]; then
   uid=$(id -u "$svc")
   for _ in $(seq 15); do [ -d "$run/user/$uid" ] && break; sleep 1; done
   [ -d "$run/user/$uid" ] || die "the user manager for $svc did not start (loginctl enable-linger $svc)" 1
-  want=$(printf 'user=%s\nuid=%s\n' "$svc" "$uid")
-  if [ "$(cat "$marker" 2>/dev/null)" != "$want" ]; then
-    mkdir -p "${marker%/*}"; printf '%s\n' "$want" > "$marker"
-  fi
 fi
 
 # --- your admin login -------------------------------------------------------------------------------
@@ -121,9 +117,15 @@ root_keys=$(keys_of root)
 if [ -n "$admin" ] && [ -s "$root_keys" ]; then
   ak=$(keys_of "$admin")
   if [ "$dry" = 1 ] && [ -z "$ak" ]; then echo "would: copy root's SSH keys to $admin"
-  elif [ -n "$ak" ] && ! cmp -s "$root_keys" "$ak"; then
-    copy_keys() { install -d -m 700 "${ak%/*}"; install -m 600 "$root_keys" "$ak"; chown -R "$admin:$admin" "${ak%/*}"; }
-    act "copy root's SSH keys to $admin" copy_keys
+  elif [ -n "$ak" ]; then
+    # Add only root's keys the admin does not have yet: the admin's own keys are never replaced.
+    missing=$(grep -E '^[^#[:space:]]' "$root_keys" | grep -vxF -f "$ak" 2>/dev/null || true)
+    [ -s "$ak" ] || missing=$(grep -E '^[^#[:space:]]' "$root_keys" || true)
+    if [ -n "$missing" ]; then
+      add_keys() { install -d -m 700 "${ak%/*}"; [ -e "$ak" ] || install -m 600 /dev/null "$ak"
+        printf '%s\n' "$missing" >> "$ak"; chmod 600 "$ak"; chown -R "$admin:$admin" "${ak%/*}"; }
+      act "add root's SSH keys to $admin" add_keys
+    fi
   fi
 fi
 
@@ -209,6 +211,14 @@ if [ "$tailscale" = 1 ] && ! dpkg -s tailscale >/dev/null 2>&1; then
   }
   act "install Tailscale from its own package repository" ts
   [ "$dry" = 1 ] || echo "Next: sudo tailscale up   (log in; then your devices reach this server over Tailscale)"
+fi
+
+# Last: the marker setup.sh checks. Written only after every step above succeeded (set -e stops earlier).
+if [ "$dry" = 0 ]; then
+  want=$(printf 'user=%s\nuid=%s\n' "$svc" "$uid")
+  if [ "$(cat "$marker" 2>/dev/null)" != "$want" ]; then
+    mkdir -p "${marker%/*}"; printf '%s\n' "$want" > "$marker"
+  fi
 fi
 
 if [ "$changed" = 0 ]; then echo "vps-prep: nothing to change."

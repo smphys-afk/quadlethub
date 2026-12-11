@@ -11,7 +11,7 @@ fails=0; passed=0
 new_case() {
   T=$(mktemp -d); export STUB_LOG="$T/log" QH_ETC="$T/etc" QH_HOME_ROOT="$T/home" QH_RUN="$T/run" QH_FAKE_UID=0
   export QH_OS_RELEASE="$T/os-release" STUB_LINGER=no
-  unset STUB_SSHD_BAD SUDO_USER STUB_FIREWALLD STUB_SSH_PORT; : > "$STUB_LOG"
+  unset STUB_APT_FAIL STUB_SSHD_BAD SUDO_USER STUB_FIREWALLD STUB_SSH_PORT; : > "$STUB_LOG"
   export STUB_UFW_RULES="$T/ufw-rules" STUB_UFW_STATUS=inactive STUB_DPKG="ufw fail2ban unattended-upgrades nftables"; : > "$STUB_UFW_RULES"
   mkdir -p "$QH_ETC/ssh/sshd_config.d" "$QH_ETC/systemd/system" "$QH_HOME_ROOT/root" "$QH_RUN/user"; export QH_KEYRINGS="$T/keyrings"
   printf 'ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\n' > "$QH_OS_RELEASE"
@@ -87,6 +87,15 @@ test_dry_run_changes_nothing() { new_case; root_key; cp -r "$QH_ETC" "$T/etc-bef
 test_rerun_is_noop() { new_case; root_key; run --admin alice >/dev/null; : > "$STUB_LOG"; export STUB_LINGER=yes; rc=$(run --admin alice)
   ok rerun '[ "$rc" = 0 ] && ! grep -qE "^(useradd|usermod|passwd|chown|systemctl reload)" "$STUB_LOG" && grep -q "nothing to change" "$T/out"'; }
 
+# Review I1: the admin's own keys stay; root's missing keys are added once, and a rerun changes nothing.
+test_admin_keeps_own_keys() { new_case; root_key; run --admin alice >/dev/null; k="$QH_HOME_ROOT/alice/.ssh/authorized_keys"
+  echo "ssh-ed25519 AAAAlaptop alice@laptop" >> "$k"; : > "$STUB_LOG"; export STUB_LINGER=yes; rc=$(run --admin alice)
+  ok admin-own-keys '[ "$rc" = 0 ] && grep -q "AAAAlaptop" "$k" && grep -q "AAAAtest" "$k" && grep -q "nothing to change" "$T/out"'
+  echo "ssh-ed25519 AAAAnew root@other" >> "$QH_HOME_ROOT/root/.ssh/authorized_keys"; rc=$(run --admin alice)
+  ok admin-add-missing '[ "$rc" = 0 ] && grep -q "AAAAlaptop" "$k" && grep -q "AAAAnew" "$k" && [ "$(grep -c AAAAtest "$k")" = 1 ]'; }
+# Review I2: the "prepared" marker is written last, so a run that fails half-way does not unlock setup.sh.
+test_failed_run_writes_no_marker() { new_case; root_key; export STUB_APT_FAIL=1 STUB_DPKG=nftables; rc=$(run --admin alice)
+  ok fail-no-marker '[ "$rc" != 0 ] && [ ! -e "$(MARK)" ]'; }
 test_unknown_option() { new_case; rc=$(run --bogus)
   ok unknown '[ "$rc" = 2 ] && grep -q "unknown option --bogus" "$T/err"'; }
 
