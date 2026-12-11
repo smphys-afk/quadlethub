@@ -107,9 +107,8 @@ firmware version:
 
 A normal user cannot open ports below 1024, which is why Traefik answers on 8443. To get
 `https://jellyfin.myhome.duckdns.org` without the port, let the kernel redirect: connections that arrive on
-443 go to 8443, and 80 to 8000. Traefik stays rootless on its high ports, no other user gains the right to
-open low ports, and apps still see the visitor's real address. It is one `sudo` step, done once; QuadletHub
-never does it for you.
+443 go to 8443, and 80 to 8000. Traefik stays rootless on its high ports and no other user gains the right to
+open low ports. It is one `sudo` step, done once; QuadletHub never does it for you.
 
 1. After installing the Traefik entry, download and read [redirect.sh](/quadlethub/redirect.sh), then run it
    from your own user (it reads Traefik's ports from what you installed):
@@ -133,11 +132,15 @@ never does it for you.
    visits then redirect to `https://…` without a port). On each app's page, tick **Clean addresses** too;
    the form remembers it (in this browser, so untick it for a second server without the redirect).
 
-Check: `https://<app>.myhome.duckdns.org` opens, without the port. Two things to know:
+Check: `https://<app>.myhome.duckdns.org` opens, without the port. Three things to know:
 
 - It works from other machines and from the server itself (a desktop that also runs the apps). Only
   web ports are redirected for the server's own connections; its own DNS lookups are left alone.
 - `sudo nft list table ip quadlethub` shows the rules; `sudo ss -tlpn` should show Traefik on 8000/8443
   and nothing of QuadletHub's on 80/443.
+- Apps do not see visitors' own addresses. The redirect keeps them, but rootless Podman's port forwarding
+  into Traefik's network replaces every visitor's address with one internal Podman address (tested with
+  Podman 6.2; it is the same without the redirect). App logs and login rate limits see that one address
+  for everyone.
 
 AdGuard Home's DNS on port 53 works the same way: `sudo bash redirect.sh --dns` (see its README).

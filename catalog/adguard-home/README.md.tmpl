@@ -60,7 +60,8 @@ or on each device. Give this machine a fixed LAN address first.
   Rootless, it only applies inside the container.
 - Its network can reach the internet: it asks DNS servers there (Quad9, encrypted) for every name it
   does not block.
-- Rootless port forwarding may show all clients with one address in the query log and statistics.
+- Rootless port forwarding replaces each device's address with one internal Podman address, so the query
+  log and per-client statistics show every device as that one address.
 
 ## Data and backup
 

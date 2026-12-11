@@ -13,7 +13,8 @@ $CONFIG = array (
   'overwritehost' => '{{public_host}}',
 {{/traefik}}
   // Requests come through Traefik and nginx on Podman's own networks (10.88.x and 10.89.x by default): only
-  // those may say who the real client is, so logs and login rate limits see real addresses.
+  // those may say who the client is. Rootless port forwarding already replaced the visitor's address with
+  // an internal Podman one before Traefik, so logs and login rate limits see that one address for everyone.
   'trusted_proxies' => array (
     0 => '10.88.0.0/14',
   ),

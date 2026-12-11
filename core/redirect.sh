@@ -2,7 +2,9 @@
 # QuadletHub redirect.sh: clean addresses (no :8443) and DNS on port 53, without root containers.
 # One time, as root. The kernel redirects connections arriving on 80/443 (and with --dns, 53) to the
 # high ports your rootless Traefik (and AdGuard Home) already use. No sysctl change: other users still
-# cannot open low ports. Client IPs are kept. Ports are read from the units you installed.
+# cannot open low ports. Ports are read from the units you installed. The redirect keeps the client's
+# address, but rootless Podman's port forwarding into the app's network then replaces it with an
+# internal Podman address, so apps do not see visitors' own addresses (with or without this script).
 #
 #   sudo bash redirect.sh                     # every interface
 #   sudo bash redirect.sh --iface eth0        # only traffic arriving on eth0 (a LAN interface)
