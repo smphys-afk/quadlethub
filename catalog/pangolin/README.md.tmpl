@@ -36,7 +36,9 @@ Copy this folder where `quadlethub` can read it, then run setup.sh **as quadleth
     sudo cp -r . /home/quadlethub/pangolin && sudo chown -R quadlethub: /home/quadlethub/pangolin
     cd /tmp && sudo -u quadlethub -H env XDG_RUNTIME_DIR=/run/user/$(id -u quadlethub) bash -c 'cd ~/pangolin && ./setup.sh'
 
-It asks for your {{#cloudflare}}Cloudflare API token (Zone > Zone > Read and Zone > DNS > Edit, this zone
+Before installing anything it checks {{#cloudflare}}that Cloudflare accepts your token and {{/cloudflare}}that
+`pangolin.{{base_domain}}` resolves, so a typo never reaches Let's Encrypt (which then refuses the name
+for about an hour). It asks for your {{#cloudflare}}Cloudflare API token (Zone > Zone > Read and Zone > DNS > Edit, this zone
 only){{/cloudflare}}{{#duckdns}}DuckDNS token{{/duckdns}}, keeps it as a Podman secret, and prints Pangolin's
 one-time setup token. Then:
 

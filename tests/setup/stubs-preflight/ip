@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+echo "2: eth0    inet ${STUB_MY_IP:-203.0.113.10}/24 brd 203.0.113.255 scope global eth0"
