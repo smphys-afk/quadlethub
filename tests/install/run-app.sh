@@ -55,14 +55,36 @@ render() { # <app-id> [extra render-cli flags...]
   done < <(node -e 'for(const[k,v]of Object.entries(require(process.argv[1]).test_env??{}))console.log(k+"="+v)' "$values/$app.json")
 }
 
+# "test_fake_urls" in the values: secrets that are a URL this machine must reach (the heartbeat's Kuma
+# push URL; its check pings it). They point at a local listener that answers 200 and records each request.
+fake=""
+fake_url() { # -> URL of the local listener, started on first use
+  if [ -z "$fake" ]; then
+    fake_port=$((20000 + RANDOM % 20000)); : > "$work/fake-hits"
+    python3 -I -c '
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        open(sys.argv[2], "a").write(self.path + "\n"); self.send_response(200); self.end_headers(); self.wfile.write(b"{\"ok\":true}")
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()' "$fake_port" "$work/fake-hits" & fake=$!
+    for _ in $(seq 1 20); do curl -fs -o /dev/null "http://127.0.0.1:$fake_port/ready" && break; sleep 0.25; done
+  fi
+  echo "http://127.0.0.1:$fake_port/api/push/qh-test?status=up"
+}
+
 install() { # <app-id>
   # Secrets the user would type (e.g. the DuckDNS token) get a dummy value: tests run with ACME off.
   # "test_secrets" in the values copies one from an app installed first (the backup entry: the restic
   # server's password).
+  local s from fakes
+  fakes=" $(node -e 'console.log((require(process.argv[1]).test_fake_urls??[]).join(" "))' "$values/$1.json") "
+  for s in $fakes; do fake_url >/dev/null; done # start it here: a $( ) subshell would lose its pid
   (cd "$work/$1" && . ./quadlethub.env &&
     for s in $QH_SECRETS_ASK; do
       from=$(node -e 'console.log((require(process.argv[1]).test_secrets??{})[process.argv[2]]??"")' "$values/$1.json" "$s")
-      if [ -n "$from" ]; then export "QH_SECRET_${s//-/_}=$(podman secret inspect --showsecret --format '{{.SecretData}}' "$from")"
+      if [[ $fakes == *" $s "* ]]; then export "QH_SECRET_${s//-/_}=$(fake_url)"
+      elif [ -n "$from" ]; then export "QH_SECRET_${s//-/_}=$(podman secret inspect --showsecret --format '{{.SecretData}}' "$from")"
       else export "QH_SECRET_${s//-/_}=qh-test-dummy"; fi
     done &&
     QH_NONINTERACTIVE=1 ./setup.sh --yes)
@@ -97,6 +119,7 @@ cleanup() {
   for ((i=${#installed[@]}-1; i>=0; i--)); do
     (cd "$work/${installed[i]}" && QH_NONINTERACTIVE=1 ./setup.sh --uninstall --purge --yes) || true
   done
+  [ -n "$fake" ] && kill "$fake" 2>/dev/null
   rm -rf "$work" "${made_dirs[@]}"
 }
 trap cleanup EXIT
@@ -139,6 +162,9 @@ if [ -n "$url" ]; then
   if [ -n "${QH_HEALTH_EXPECT:-}" ]; then grep -qF -- "$QH_HEALTH_EXPECT" "$work/body" || fail "$url did not say '$QH_HEALTH_EXPECT'"; fi
   echo "OK: $url -> $code"
 fi
+
+# A fake URL handed out must have been used (the heartbeat's check pinged it).
+if [ -n "$fake" ]; then grep -q '^/api/push/qh-test' "$work/fake-hits" || fail "nothing reached the fake URL"; echo "OK: fake URL got $(grep -c "^/api/push/qh-test" "$work/fake-hits") ping(s)"; fi
 
 # Uninstall now (not only in the trap) so leftovers can be asserted.
 expect_gone=$(for a in "${installed[@]}"; do objects "$a"; done)

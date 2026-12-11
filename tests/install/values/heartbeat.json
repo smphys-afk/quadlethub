@@ -1,1 +1,1 @@
-{"tz":"UTC","mem":"64m","mount":"/","max_percent":"99"}
+{"tz":"UTC","mem":"64m","mount":"/","max_percent":"99","test_fake_urls":["heartbeat_url"]}
