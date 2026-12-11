@@ -147,11 +147,11 @@ test("rejects: unknown secret charset", async () => {
 const REAL = new URL("../../catalog", import.meta.url).pathname;
 test("securityFacts on the real catalog", async () => {
   const f = securityFacts(await loadCatalog(REAL));
-  assert.equal(f.apps, 24);   // 22 apps + Backups + Disk heartbeat (no container) (its nightly container is a podman run: see /why and test_backup.sh)
-  assert.equal(f.containers, 37);
-  assert.equal(f.dropAll, 37);
-  assert.equal(f.noNewPrivileges, 37);
-  assert.equal(f.readOnly + f.readOnlyOff.length, 37);
+  assert.equal(f.apps, 25);   // 23 apps + Backups + Disk heartbeat (no container) (its nightly container is a podman run: see /why and test_backup.sh)
+  assert.equal(f.containers, 38);
+  assert.equal(f.dropAll, 38);
+  assert.equal(f.noNewPrivileges, 38);
+  assert.equal(f.readOnly + f.readOnlyOff.length, 38);
   assert.deepEqual(f.addedCaps, [{ app: "adguard-home", cap: "NET_BIND_SERVICE" }]);
 });
 test("securityFacts reports ReadOnly off, does not count it", async () => {

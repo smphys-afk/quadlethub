@@ -1,0 +1,19 @@
+# Loosened by probe (explain each in README.md.tmpl): omni-tools: tmp=/tmp+/var/cache/nginx:U+/run:U,lowport=80
+id: omni-tools
+name: omni-tools
+description: Over a hundred everyday tools in your browser — images, PDFs, video, JSON, text, numbers — with your files never leaving your machine.
+category: Productivity
+upstream: https://github.com/iib0011/omni-tools
+arch: [amd64, arm64]
+service: omni-tools
+port: {host: 8200, container: 80, path: /, expect: OmniTools}
+extra_ports: []
+mem: 64m
+min_ram_mb: 32
+requires_https: false  # true if logins or passkeys need HTTPS
+health: http
+secrets: []
+fields: []
+members: []
+files: []
+hidden: true  # needs its install recording (site/public/casts/omni-tools.cast) before it is listed

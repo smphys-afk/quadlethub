@@ -1,0 +1,25 @@
+# omni-tools
+
+Open {{#traefik}}**{{public_url}}**{{/traefik}}{{^traefik}}**http://<this machine>:{{port}}**{{/traefik}}.
+No account. Pick a tool (resize an image, merge PDFs, format JSON, convert units, ...) and use it.
+
+The tools run in your browser: the files you drop in are worked on there and are never uploaded to
+this server. The server only hands out the page.
+
+## Why these settings
+
+- User 65534, read-only filesystem, no capabilities, as every app.
+- `/var/cache/nginx` and `/run` are small in-memory folders owned by that user: the web server
+  (nginx) keeps its temporary files and its process ID there. Nothing in them needs to survive a restart.
+- `Sysctl=net.ipv4.ip_unprivileged_port_start=80`: the image listens on port 80, which normally
+  needs a capability. This setting lets the container's own user open port 80 instead, and only
+  inside the container's own network; the host and its ports are not touched.
+- Behind Traefik its network has no route out: the page needs nothing from the internet.
+
+## Data and backup
+
+Nothing to back up: omni-tools keeps no data.
+
+## Remove
+
+    ./setup.sh --uninstall --purge
