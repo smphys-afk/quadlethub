@@ -5,7 +5,7 @@ After=infisical-db.service infisical-redis.service
 Requires=infisical-db.service infisical-redis.service
 
 [Container]
-Image=docker.io/infisical/infisical:v0.167.23@sha256:5d6342838a2ffecc433d6c78c86ea7ca62ff0dab8d2fa26333bceee7ddaa5ad6
+Image=docker.io/infisical/infisical:v0.167.26@sha256:373b80fd9fc34e813b569c5150968e0f30af691d8106855a33805cfbf321698b
 ContainerName=infisical
 Network=infisical.network
 Network=infisical-int.network
