@@ -6,7 +6,7 @@ After=pangolin.service
 Requires=pangolin.service
 
 [Container]
-Image=docker.io/library/traefik:v3.8.1@sha256:e7db1d52872c35deece0a5094549bd49ff8f63f940b88b92b9fc6a48a80c729a
+Image=docker.io/library/traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267
 ContainerName=pangolin-traefik
 Pod=pangolin.pod
 # The same user as Pangolin, so Pangolin can read the certificates Traefik writes.
