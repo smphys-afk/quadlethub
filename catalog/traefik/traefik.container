@@ -5,7 +5,7 @@
 Description=Traefik (QuadletHub)
 
 [Container]
-Image=docker.io/library/traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267
+Image=docker.io/library/traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
 ContainerName=traefik
 # Rootless Podman cannot bind ports below 1024, so Traefik listens on 8000/8443 inside and you pick the
 # host ports in the form. Clean addresses (443): redirect.sh, see the guide.
