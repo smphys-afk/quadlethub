@@ -2,7 +2,7 @@
 Description=Infisical database (QuadletHub)
 
 [Container]
-Image=docker.io/library/postgres:18.7-alpine3.24@sha256:7cfc08c81cabfd5aa1c0d7673bbabb76e87ec891e799f33cfe3ebc40e1f9e00e
+Image=docker.io/library/postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
 ContainerName=infisical-db
 Network=infisical-int.network:alias=db
 User=65534:65534
